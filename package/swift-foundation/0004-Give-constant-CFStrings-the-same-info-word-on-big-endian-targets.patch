@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alsey Coleman Miller <alseycmiller@gmail.com>
+Date: Mon, 30 Nov 2026 00:00:00 -0500
+Subject: [PATCH] Give constant CFStrings the same info word on big-endian
+ targets
+
+CF reads a CFRuntimeBase's _cfinfoa as an integer (__CFRuntimeGetValue,
+__CFTypeIDFromInfo), so the value that marks a constant string, CFString's
+type ID 7 and the flags 0xC8, is 0x07C8 in either byte order. CFSTR and
+CONST_STRING_DECL used 0x00000000C8070000 on big-endian targets, those
+bytes reversed as if _cfinfo were still a byte array, so every constant
+CFString there had type ID 768: CFURLCreateWithFileSystemPath returned
+NULL for CFSTR("/usr/share/zoneinfo/"), and creating a DateFormatter
+crashed in _CFTimeZoneInitInternal.
+
+Use 0x07C8 on every target.
+---
+--- a/Sources/CoreFoundation/include/CFString.h
++++ b/Sources/CoreFoundation/include/CFString.h
+@@ -176,17 +176,12 @@
+ #endif // TARGET_RT_64_BIT && defined(__BIG_ENDIAN__)
+ };
+ 
+-#if __BIG_ENDIAN__
+-#define CFSTR(cStr)  ({ \
+-    static struct __CFConstStr str = {{(uintptr_t)&_CF_CONSTANT_STRING_SWIFT_CLASS, _CF_CONSTANT_OBJECT_STRONG_RC, 0x00000000C8070000}, (uint8_t *)(cStr), sizeof(cStr) - 1}; \
+-    (CFStringRef)&str; \
+-})
+-#else // Little endian:
++// _cfinfoa is read as an integer, so its value is the same in either byte
++// order: CFString's type ID (7) and the constant string's flags (0xC8).
+ #define CFSTR(cStr)  ({ \
+     static struct __CFConstStr str = {{(uintptr_t)&_CF_CONSTANT_STRING_SWIFT_CLASS, _CF_CONSTANT_OBJECT_STRONG_RC, 0x07C8}, (uint8_t *)(cStr), sizeof(cStr) - 1}; \
+     (CFStringRef)&str; \
+ })
+-#endif // __BIG_ENDIAN__
+ 
+ #else
+ 
+--- a/Sources/CoreFoundation/internalInclude/CFInternal.h
++++ b/Sources/CoreFoundation/internalInclude/CFInternal.h
+@@ -493,11 +493,9 @@
+ #define CONST_STRING_SECTION
+ #endif
+ 
+-#if __BIG_ENDIAN__
+-#define _CF_CONST_STR_CFINFOA 0x00000000C8070000
+-#else // Little endian:
++// _cfinfoa is read as an integer, so its value is the same in either byte
++// order: CFString's type ID (7) and the constant string's flags (0xC8).
+ #define _CF_CONST_STR_CFINFOA 0x07C8
+-#endif // __BIG_ENDIAN__
+ 
+ #define _CF_CONST_STR_CONTENTS(cStr) {{(uintptr_t)&_CF_CONSTANT_STRING_SWIFT_CLASS, _CF_CONSTANT_OBJECT_STRONG_RC, _CF_CONST_STR_CFINFOA}, (uint8_t *)(cStr), sizeof(cStr) - 1}
+ 
