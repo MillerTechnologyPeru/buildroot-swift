@@ -21,6 +21,7 @@ endmenu
 
 menu "Swift Tools"
 
+	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-foundation-check/Config.in"
 	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-hello/Config.in"
 
 endmenu
