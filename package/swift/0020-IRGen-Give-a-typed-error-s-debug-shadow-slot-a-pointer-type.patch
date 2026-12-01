@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alsey Coleman Miller <alseycmiller@gmail.com>
+Date: Tue, 1 Dec 2026 00:00:00 -0500
+Subject: [PATCH] [IRGen] Give a typed error's debug shadow slot a pointer
+ type
+
+On targets that don't return errors in the swifterror register, such as
+32-bit PowerPC, emitErrorResultVar makes a shadow slot for the debugger
+with getCalleeErrorResultSlot, saying the error is untyped whatever the
+function throws. For a typed error, the slot then takes the error type's
+own storage type, and createErrorResultSlot, which stores a null pointer
+in it, asserts that the type is a pointer type. Any function with debug
+info that throws a typed error crashed the compiler, such as CoreModel's
+async throws(CoreModelError) functions.
+
+Say whether the error is typed, as the other callers do.
+---
+--- a/lib/IRGen/IRGenSIL.cpp
++++ b/lib/IRGen/IRGenSIL.cpp
+@@ -6045,8 +6045,12 @@
+   // swifterror in a register.
+   if (IGM.ShouldUseSwiftError)
+     return;
++  // A typed error's slot holds a pointer, as every other caller's does: the
++  // error type's own storage need not be one.
++  SILFunctionConventions FnConv(FnTy, IGM.getSILModule());
+   auto ErrorResultSlot = getCalleeErrorResultSlot(IGM.silConv.getSILType(
+-      ErrorInfo, FnTy, IGM.getMaximalTypeExpansionContext()), false);
++      ErrorInfo, FnTy, IGM.getMaximalTypeExpansionContext()),
++      FnConv.isTypedError());
+   auto Var = DbgValue->getVarInfo();
+   assert(Var && "error result without debug info");
+   auto Storage =
