@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alsey Coleman Miller <alseycmiller@gmail.com>
+Date: Mon, 23 Nov 2026 00:00:00 -0500
+Subject: [PATCH] [stdlib] Build a SysV va_list on 32-bit PowerPC Linux
+
+__VaListBuilder's generic form hands C a pointer to the arguments' words
+as the va_list, which is what a va_list is on most 32-bit targets. On
+32-bit PowerPC Linux it is a structure instead: one byte each for the
+general and floating-point registers used, a reserved halfword, then
+pointers to the overflow area and the register save area. glibc's
+vsnprintf read the first argument's word as the register counts, so
+String(format:) and every other withVaList call crashed or printed
+garbage.
+
+Point the va_list at a structure whose register counts are both 8, so
+every argument is read from the overflow area, and make that the words,
+with 8-byte values aligned to 8 as the overflow area takes them.
+---
+--- a/stdlib/public/core/VarArgs.swift
++++ b/stdlib/public/core/VarArgs.swift
+@@ -619,7 +619,7 @@
+     // supported vararg type is greater than the alignment of Int, such
+     // as non-iOS ARM. Note that we can't use alignof because it
+     // differs from ABI alignment on some architectures.
+-#if (arch(arm) && !os(iOS)) || arch(arm64_32) || arch(wasm32)
++#if (arch(arm) && !os(iOS)) || arch(arm64_32) || arch(wasm32) || (arch(powerpc) && os(Linux))
+     if let arg = arg as? _CVarArgAligned {
+       let alignmentInWords = arg._cVarArgAlignment / MemoryLayout<Int>.size
+       let misalignmentInWords = unsafe count % alignmentInWords
+@@ -645,7 +645,24 @@
+     // pointer and assuming it is safe to do so.
+     let emptyAddr = unsafe UnsafeMutablePointer<Int>(
+       Builtin.addressof(&__VaListBuilder.alignedStorageForEmptyVaLists))
++#if arch(powerpc) && os(Linux)
++    // The 32-bit PowerPC SysV ABI's va_list is a structure: the counts of
++    // general and floating-point registers used (one byte each), a reserved
++    // halfword, then pointers to the overflow area and the register save
++    // area. With both counts at 8 every argument is read from the overflow
++    // area, which these words are, with 8-byte values aligned to 8 as it
++    // takes them.
++    if unsafe header == nil {
++      unsafe header = UnsafeMutablePointer<Int>.allocate(capacity: 3)
++    }
++    let header = unsafe header!
++    unsafe header[0] = 0x0808_0000
++    unsafe header[1] = Int(bitPattern: storage ?? emptyAddr)
++    unsafe header[2] = 0
++    return unsafe CVaListPointer(_fromUnsafeMutablePointer: header)
++#else
+     return unsafe CVaListPointer(_fromUnsafeMutablePointer: storage ?? emptyAddr)
++#endif
+   }
+ 
+   // Manage storage that is accessed as Words
+@@ -707,6 +724,9 @@
+     if let allocatedStorage = unsafe storage {
+       unsafe deallocStorage(wordCount: allocated, storage: allocatedStorage)
+     }
++#if arch(powerpc) && os(Linux)
++    unsafe header?.deallocate()
++#endif
+   }
+ 
+   // FIXME: alignof differs from the ABI alignment on some architectures
+@@ -718,6 +738,11 @@
+   internal var allocated = 0
+   @usableFromInline // c-abi
+   internal var storage: UnsafeMutablePointer<Int>?
++#if arch(powerpc) && os(Linux)
++  /// The va_list structure va_list() points to.
++  @usableFromInline // c-abi
++  internal var header: UnsafeMutablePointer<Int>?
++#endif
+ 
+ #if !_runtime(_ObjC)
+   @usableFromInline // c-abi
