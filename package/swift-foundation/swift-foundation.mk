@@ -23,7 +23,7 @@ SWIFT_FOUNDATION_CONF_OPTS += \
 	-DSwiftFoundation_MODULE_TRIPLE=${SWIFT_TARGET_NAME} \
 	-DSwiftFoundation_MACRO=${SWIFT_NATIVE_PATH}/../lib/swift/host/plugins \
 	-D_SwiftFoundation_SourceDIR=$(HOST_SWIFT_SRCDIR)/swift-source/swift-foundation \
-	-D_SwiftFoundationICU_SourceDIR=$(HOST_SWIFT_SRCDIR)/swift-source/swift-foundation-icu \
+	-D_SwiftFoundationICU_SourceDIR=$(SWIFT_FOUNDATION_ICU_SRCDIR) \
 
 ifeq (SWIFT_FOUNDATION_SUPPORTS_IN_SOURCE_BUILD),YES)
 SWIFT_FOUNDATION_BUILDDIR			= $(SWIFT_FOUNDATION_SRCDIR)
@@ -74,6 +74,31 @@ define SWIFT_FOUNDATION_CSHIMS_IMPORT_FIXUP
 	$(sep))
 endef
 SWIFT_FOUNDATION_PRE_CONFIGURE_HOOKS += SWIFT_FOUNDATION_CSHIMS_IMPORT_FIXUP
+
+# swift-foundation-icu builds its ICU data into lib_FoundationICU from C
+# byte arrays holding a little-endian package (icudt76l). ICU on a
+# big-endian machine looks for icudt76b and rejects little-endian data, and
+# lib_FoundationICU reads no data file in its place (ICU_DATA does nothing),
+# so every locale comes back empty: no month or weekday names, a nil
+# DateFormatter pattern, and Calendar.amSymbol trapping on an empty array.
+# For a big-endian target, build from a copy of its sources, made of links
+# to the shared ones, whose arrays hold the package swapped to big-endian
+# by host-icu's icupkg.
+ifeq ($(BR2_ENDIAN),"BIG")
+SWIFT_FOUNDATION_DEPENDENCIES += host-icu
+SWIFT_FOUNDATION_ICU_SRCDIR = $(SWIFT_FOUNDATION_SRCDIR)/swift-foundation-icu-big-endian
+define SWIFT_FOUNDATION_ICU_BIG_ENDIAN
+	rm -rf $(SWIFT_FOUNDATION_ICU_SRCDIR)
+	cp -rs $(HOST_SWIFT_SRCDIR)/swift-source/swift-foundation-icu $(SWIFT_FOUNDATION_ICU_SRCDIR)
+	python3 $(SWIFT_FOUNDATION_PKGDIR)/foundation-icu-big-endian.py \
+		$(HOST_SWIFT_SRCDIR)/swift-source/swift-foundation-icu/icuSources/common \
+		$(SWIFT_FOUNDATION_ICU_SRCDIR)/icuSources/common \
+		$(HOST_DIR)/sbin/icupkg
+endef
+SWIFT_FOUNDATION_PRE_CONFIGURE_HOOKS += SWIFT_FOUNDATION_ICU_BIG_ENDIAN
+else
+SWIFT_FOUNDATION_ICU_SRCDIR = $(HOST_SWIFT_SRCDIR)/swift-source/swift-foundation-icu
+endif
 
 define SWIFT_FOUNDATION_CONFIGURE_CMDS
 	# Workaround Dispatch defined with cmake and module
