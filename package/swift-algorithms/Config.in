@@ -1,0 +1,9 @@
+config BR2_PACKAGE_SWIFT_ALGORITHMS
+	bool "swift-algorithms"
+	depends on BR2_PACKAGE_SWIFT
+	select BR2_PACKAGE_SWIFT_NUMERICS
+	help
+	  Sequence and collection algorithms for Swift (the Algorithms
+	  module).
+
+	  https://github.com/apple/swift-algorithms
