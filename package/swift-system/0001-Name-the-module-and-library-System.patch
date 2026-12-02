@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Swift Linux <noreply@localhost>
+Date: Wed, 2 Dec 2026 00:22:26 -0500
+Subject: [PATCH] Name the module and library System
+
+Apple's platforms ship this module as System, in libSystem; the package
+names it SystemPackage so the two can coexist on them. On Linux nothing else
+is called System, so name it as Apple does: code that imports System on
+Apple's platforms then imports the same module here, and code written for
+the package can import System when it can, and SystemPackage otherwise.
+---
+ Sources/System/CMakeLists.txt | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/Sources/System/CMakeLists.txt b/Sources/System/CMakeLists.txt
+index 2372e72..fd6dfd0 100644
+--- a/Sources/System/CMakeLists.txt
++++ b/Sources/System/CMakeLists.txt
+@@ -21,7 +21,11 @@ add_library(SystemPackage
+   Util+StringArray.swift
+   UtilConsumers.swift
+   WinSDK+Overlay.swift)
++# Named System, as Apple's platforms name it: the module is `System` and
++# the library libSystem.
+ set_target_properties(SystemPackage PROPERTIES
++  OUTPUT_NAME System
++  Swift_MODULE_NAME System
+   INTERFACE_INCLUDE_DIRECTORIES ${CMAKE_Swift_MODULE_DIRECTORY})
+ 
+ # Availability macro definitions.
