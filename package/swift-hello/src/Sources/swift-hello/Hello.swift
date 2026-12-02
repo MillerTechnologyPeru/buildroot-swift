@@ -7,7 +7,9 @@ import Musl
 #endif
 import CxxDemo
 import CxxStdlib
-#if canImport(SystemPackage)
+#if canImport(System)
+import System
+#elseif canImport(SystemPackage)
 import SystemPackage
 #endif
 #if canImport(Crypto)
@@ -37,9 +39,9 @@ struct Hello {
         let name: std.string = "Swift"
         print(String(demo.greeting(name)))
         // Installed Swift library packages
-        #if canImport(SystemPackage)
+        #if canImport(System) || canImport(SystemPackage)
         let path = FilePath("/usr/bin/swift-hello")
-        print("SystemPackage FilePath: \(path)")
+        print("System FilePath: \(path)")
         #endif
         #if canImport(Crypto)
         let digest = SHA256.hash(data: Data("Swift".utf8))
