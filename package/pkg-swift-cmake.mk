@@ -1,0 +1,163 @@
+################################################################################
+# Swift CMake package infrastructure
+#
+# For Swift projects built with CMake: the Swift compiler for the Swift
+# sources, the Swift toolchain's clang for any C sources, both aimed at the
+# target. Buildroot's own cmake-package would hand the project its CMake
+# toolchain file, and with it the GCC cross compiler, which cannot build the
+# C modules Swift imports.
+#
+# Libraries install as Swift's own do: the shared library in the resource
+# directory's platform directory (usr/lib/swift/linux) and the modules in its
+# architecture directory, where the compiler finds them without being told.
+# On the target the libraries go to /usr/lib, which the loader searches.
+#
+# A package may set:
+#
+#   <PKG>_CONF_OPTS       extra CMake options
+#   <PKG>_CONF_ENV        extra environment for the configure step
+#   <PKG>_SWIFT_FLAGS     extra Swift compiler flags
+#   <PKG>_C_FLAGS         extra C compiler flags
+#   <PKG>_C_MODULES       C modules the project stages in the resource
+#                         directory (usr/lib/swift/<name>); the copies staged
+#                         by an earlier build are removed before configuring,
+#                         or the compiler sees each module defined twice, once
+#                         from the source tree and once from staging
+#   <PKG>_LIBRARIES       the shared libraries to install on the target, by
+#                         name: Foo for libFoo.so
+#   <PKG>_EXECUTABLES     the executables to install on the target, from
+#                         usr/bin
+#
+# and, as with the other infrastructures, any of <PKG>_CONFIGURE_CMDS,
+# <PKG>_BUILD_CMDS, <PKG>_INSTALL_STAGING_CMDS or <PKG>_INSTALL_TARGET_CMDS to
+# replace that step. The default staging install is the project's own
+# (cmake --install).
+#
+################################################################################
+
+# The flags for C sources: the Swift toolchain's clang, aimed at the target,
+# with the sysroot's headers and the cross GCC's runtime objects.
+SWIFT_CMAKE_C_FLAGS = \
+	-w -fuse-ld=lld -target $(SWIFT_TARGET_NAME) --sysroot=$(STAGING_DIR) \
+	$(SWIFT_EXTRA_FLAGS) -I$(STAGING_DIR)/usr/include \
+	-B$(STAGING_DIR)/usr/lib \
+	-B$(HOST_DIR)/lib/gcc/$(GNU_TARGET_NAME)/$(call qstrip,$(BR2_GCC_VERSION)) \
+	-L$(HOST_DIR)/lib/gcc/$(GNU_TARGET_NAME)/$(call qstrip,$(BR2_GCC_VERSION))
+
+################################################################################
+# inner-swift-cmake-package -- defines how the configuration, compilation and
+# installation of a Swift CMake package should be done, and calls the generic
+# package infrastructure to generate the make targets
+#
+#  argument 1 is the lowercase package name
+#  argument 2 is the uppercase package name
+#  argument 3 is the uppercase package name, without the HOST_ prefix
+#  argument 4 is the type (target only)
+################################################################################
+
+define inner-swift-cmake-package
+
+$(2)_SUPPORTS_IN_SOURCE_BUILD = NO
+$(2)_BUILDDIR = $$($(2)_SRCDIR)/buildroot-build
+$(2)_INSTALL_STAGING ?= YES
+
+$(2)_DEPENDENCIES += host-cmake host-ninja host-pkgconf swift
+
+# -no-toolchain-stdlib-rpath: the driver would otherwise give every library
+# and executable a run path to the staging tree's Swift libraries. On the
+# target they are in /usr/lib, which the loader searches anyway.
+$(2)_SWIFT_CMAKE_SWIFT_FLAGS = \
+	$$(call qstrip,$$(SWIFTC_FLAGS)) \
+	-no-toolchain-stdlib-rpath \
+	$$($(2)_SWIFT_FLAGS)
+
+#
+# Configure step. Only define it if not already defined by the package .mk
+# file.
+#
+# SWIFT_SYSTEM_NAME and SWIFT_SYSTEM_ARCH name the resource directory's
+# platform and architecture directories, which a project would otherwise take
+# from the machine doing the build.
+#
+ifndef $(2)_CONFIGURE_CMDS
+define $(2)_CONFIGURE_CMDS
+	$$(foreach module,$$($(2)_C_MODULES),\
+		rm -rf $$(STAGING_DIR)/usr/lib/swift/$$(module)$$(sep))
+	rm -f $$($(2)_BUILDDIR)/CMakeCache.txt
+	PATH=$$(BR_PATH):$$(SWIFT_NATIVE_PATH) \
+	$$($(2)_CONF_ENV) \
+	$$(BR2_CMAKE) -S $$($(2)_SRCDIR) -B $$($(2)_BUILDDIR) -G Ninja \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_BUILD_TYPE=$$(if $$(BR2_ENABLE_RUNTIME_DEBUG),Debug,Release) \
+		-DCMAKE_SYSTEM_NAME=Linux \
+		-DCMAKE_SYSTEM_PROCESSOR=$$(SWIFT_CMAKE_PROCESSOR) \
+		-DCMAKE_C_COMPILER=$$(SWIFT_NATIVE_PATH)/clang \
+		-DCMAKE_C_FLAGS="$$(SWIFT_CMAKE_C_FLAGS) $$($(2)_C_FLAGS)" \
+		-DCMAKE_C_LINK_FLAGS="-target $$(SWIFT_TARGET_NAME) --sysroot=$$(STAGING_DIR)" \
+		-DCMAKE_Swift_COMPILER=$$(SWIFT_NATIVE_PATH)/swiftc \
+		-DCMAKE_Swift_FLAGS="$$($(2)_SWIFT_CMAKE_SWIFT_FLAGS)" \
+		-DCMAKE_Swift_FLAGS_DEBUG="" \
+		-DCMAKE_Swift_FLAGS_RELEASE="" \
+		-DCMAKE_Swift_FLAGS_RELWITHDEBINFO="" \
+		-DCMAKE_FIND_ROOT_PATH=$$(STAGING_DIR) \
+		-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+		-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
+		-DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+		-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
+		-DPKG_CONFIG_EXECUTABLE=$$(PKG_CONFIG_HOST_BINARY) \
+		-DSWIFT_SYSTEM_NAME=$$(SWIFT_LIB_SUBDIR) \
+		-DSWIFT_SYSTEM_ARCH=$$(SWIFT_TARGET_ARCH) \
+		-DBUILD_SHARED_LIBS=ON \
+		-DBUILD_TESTING=OFF \
+		$$($(2)_CONF_OPTS)
+endef
+endif
+
+#
+# Build step. Only define it if not already defined by the package .mk file.
+#
+ifndef $(2)_BUILD_CMDS
+define $(2)_BUILD_CMDS
+	PATH=$$(BR_PATH):$$(SWIFT_NATIVE_PATH) \
+	$$(BR2_CMAKE) --build $$($(2)_BUILDDIR) -j $$(PARALLEL_JOBS)
+endef
+endif
+
+#
+# Staging installation step: the project's own install rules. Only define it
+# if not already defined by the package .mk file.
+#
+ifndef $(2)_INSTALL_STAGING_CMDS
+define $(2)_INSTALL_STAGING_CMDS
+	DESTDIR=$$(STAGING_DIR) $$(BR2_CMAKE) --install $$($(2)_BUILDDIR)
+endef
+endif
+
+#
+# Target installation step: the libraries and executables only, as modules
+# and headers are for the compiler. Only define it if not already defined by
+# the package .mk file.
+#
+ifndef $(2)_INSTALL_TARGET_CMDS
+define $(2)_INSTALL_TARGET_CMDS
+	$$(foreach library,$$($(2)_LIBRARIES),\
+		$$(INSTALL) -D -m 0755 \
+			$$(STAGING_DIR)/usr/lib/swift/$$(SWIFT_LIB_SUBDIR)/lib$$(library).so \
+			$$(TARGET_DIR)/usr/lib/lib$$(library).so$$(sep))
+	$$(foreach executable,$$($(2)_EXECUTABLES),\
+		$$(INSTALL) -D -m 0755 $$(STAGING_DIR)/usr/bin/$$(executable) \
+			$$(TARGET_DIR)/usr/bin/$$(executable)$$(sep))
+endef
+endif
+
+# Call the generic package infrastructure to generate the necessary make
+# targets
+$(call inner-generic-package,$(1),$(2),$(3),$(4))
+
+endef # inner-swift-cmake-package
+
+################################################################################
+# swift-cmake-package -- the target generator macro for Swift CMake packages
+################################################################################
+
+swift-cmake-package = $(call inner-swift-cmake-package,$(pkgname),$(call UPPERCASE,$(pkgname)),$(call UPPERCASE,$(pkgname)),target)
