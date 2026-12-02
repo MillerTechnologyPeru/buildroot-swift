@@ -1,0 +1,9 @@
+config BR2_PACKAGE_SWIFT_JAVA_JNI_CORE
+	bool "swift-java-jni-core"
+	depends on BR2_PACKAGE_SWIFT
+	help
+	  The Java Native Interface in Swift (the SwiftJavaJNICore
+	  module): JNI's types, Java values and a Java virtual machine,
+	  whose libjvm is found when the program runs.
+
+	  https://github.com/swiftlang/swift-java-jni-core
