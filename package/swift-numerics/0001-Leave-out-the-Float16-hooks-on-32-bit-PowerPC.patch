@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Swift Linux <noreply@localhost>
+Date: Wed, 2 Dec 2026 00:41:27 -0500
+Subject: [PATCH] Leave out the _Float16 hooks on 32-bit PowerPC
+
+Clang has no _Float16 on 32-bit PowerPC ("_Float16 is not supported on
+this target"), as on WebAssembly, so the relaxed Float16 addition and
+multiplication hooks are left out there the same way, and Float16 uses
+the Real protocol's default implementations.
+---
+ Sources/RealModule/Float16+Real.swift           | 7 ++++---
+ Sources/_NumericsShims/include/_NumericsShims.h | 3 ++-
+ 2 files changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/Sources/RealModule/Float16+Real.swift b/Sources/RealModule/Float16+Real.swift
+index 98e97e8..a53931e 100644
+--- a/Sources/RealModule/Float16+Real.swift
++++ b/Sources/RealModule/Float16+Real.swift
+@@ -173,9 +173,10 @@ extension Float16: Real {
+   }
+   #endif
+   
+-  #if !arch(wasm32)
+-  // WASM doesn't have _Float16 on the C side, so we can't define the C hooks
+-  // that these use. TODO: implement these as Swift builtins instead.
++  #if !arch(wasm32) && !arch(powerpc)
++  // WASM and 32-bit PowerPC don't have _Float16 on the C side, so we can't
++  // define the C hooks that these use. TODO: implement these as Swift
++  // builtins instead.
+   
+   @_transparent
+   public static func _relaxedAdd(_ a: Float16, _ b: Float16) -> Float16 {
+diff --git a/Sources/_NumericsShims/include/_NumericsShims.h b/Sources/_NumericsShims/include/_NumericsShims.h
+index 8b7bf99..698722b 100644
+--- a/Sources/_NumericsShims/include/_NumericsShims.h
++++ b/Sources/_NumericsShims/include/_NumericsShims.h
+@@ -389,7 +389,8 @@ HEADER_SHIM long double libm_lgammal(long double x, int *signp) {
+ // MARK: - math inlines with relaxed semantics to support optimization.
+ #define CLANG_RELAX_FP _Pragma("clang fp reassociate(on) contract(fast)")
+ 
+-#if !defined __wasm__ // No _Float16 on wasm
++// No _Float16 on wasm or 32-bit PowerPC
++#if !defined __wasm__ && !(defined __powerpc__ && !defined __powerpc64__)
+ /// a + b with the "allow reassociation" and "allow FMA formation" flags
+ /// set in the IR.
+ HEADER_SHIM _Float16 _numerics_relaxed_addf16(_Float16 a, _Float16 b) {
