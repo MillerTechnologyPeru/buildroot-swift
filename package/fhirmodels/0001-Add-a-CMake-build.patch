@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Swift Linux <noreply@localhost>
+Date: Wed, 2 Dec 2026 00:52:02 -0500
+Subject: [PATCH] Add a CMake build
+
+Builds FMCore and a library of models for each FHIR release, shared or
+static as BUILD_SHARED_LIBS says, each linked against FMCore rather than
+carrying its own copy, with an option per release (FHIRMODELS_BUILD_R4
+and so on).
+---
+ CMakeLists.txt | 37 +++++++++++++++++++++++++++++++++++++
+ 1 file changed, 37 insertions(+)
+ create mode 100644 CMakeLists.txt
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+new file mode 100644
+index 0000000..c96b123
+--- /dev/null
++++ b/CMakeLists.txt
+@@ -0,0 +1,37 @@
++cmake_minimum_required(VERSION 3.22...4.2)
++
++project(FHIRModels
++  LANGUAGES Swift)
++
++set(CMAKE_Swift_LANGUAGE_VERSION 6)
++set(CMAKE_Swift_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/swift)
++
++# FMCore, and a library of models for each FHIR release, each built against
++# FMCore rather than with its own copy of it.
++set(FHIRMODELS_RELEASES DSTU2 STU3 R4 R4B R5 Build)
++foreach(release IN LISTS FHIRMODELS_RELEASES)
++  option(FHIRMODELS_BUILD_${release} "Build the Models${release} library" ON)
++endforeach()
++
++function(fhirmodels_add_library name)
++  file(GLOB_RECURSE sources CONFIGURE_DEPENDS Sources/${name}/*.swift)
++  add_library(${name} ${sources})
++  # Declarations with package access are shared across the package's
++  # modules, as SwiftPM builds them.
++  target_compile_options(${name} PRIVATE "SHELL:-package-name FHIRModels")
++  set_target_properties(${name} PROPERTIES
++    INTERFACE_INCLUDE_DIRECTORIES ${CMAKE_Swift_MODULE_DIRECTORY})
++  install(TARGETS ${name}
++    ARCHIVE DESTINATION lib
++    LIBRARY DESTINATION lib
++    RUNTIME DESTINATION bin)
++endfunction()
++
++fhirmodels_add_library(FMCore)
++
++foreach(release IN LISTS FHIRMODELS_RELEASES)
++  if(FHIRMODELS_BUILD_${release})
++    fhirmodels_add_library(Models${release})
++    target_link_libraries(Models${release} PUBLIC FMCore)
++  endif()
++endforeach()
