@@ -47,6 +47,14 @@ jobs:
               export SWIFT_BUILDROOT=$GITHUB_WORKSPACE
               export SWIFT_TARGET_ARCH=${{ matrix.arch }}
               $SWIFT_BUILDROOT/.devcontainer/build-scripts/build-test.sh
+        - name: Run Test
+          # Runs swift-hello under user-mode QEMU against the target rootfs.
+          # It exits with status 1 if any of its standard library or
+          # Foundation checks fail.
+          run: |
+              export SWIFT_BUILDROOT=$GITHUB_WORKSPACE
+              export SWIFT_TARGET_ARCH=${{ matrix.arch }}
+              $SWIFT_BUILDROOT/.devcontainer/build-scripts/run-test.sh
         - name: Upload test binary
           uses: actions/upload-artifact@v4.5.0
           with:
