@@ -12,6 +12,10 @@ SWIFT_DEPENDENCIES = host-swift host-cmake host-ninja icu libxml2 libbsd libedit
 
 HOST_SWIFT_BUILDDIR = $(HOST_SWIFT_SRCDIR)/build
 SWIFT_NATIVE_PATH = $(HOST_SWIFT_BUILDDIR)/usr/bin
+# Where macro packages install their compiler plugins, built for the build
+# machine: in the output tree, not in the compiler's own directory, which may
+# be shared between output trees. Every Swift build is pointed at it.
+SWIFT_HOST_PLUGIN_DIR = $(HOST_DIR)/lib/swift/host/plugins
 SWIFT_LLVM_DIR = $(HOST_SWIFT_BUILDDIR)/llvm
 SWIFT_SOURCE_DIR = $(HOST_SWIFT_SRCDIR)/swift-source
 SWIFT_STRING_PROCESSING_SRCDIR = $(SWIFT_SOURCE_DIR)/swift-experimental-string-processing
@@ -181,6 +185,7 @@ $(SWIFTC_EXTRA_FLAGS) \
 -L$(HOST_DIR)/lib/gcc/$(GNU_TARGET_NAME)/$(call qstrip,$(BR2_GCC_VERSION)) \
 $(SWIFT_FTS_LIBS) \
 -sdk ${STAGING_DIR} \
+-plugin-path $(SWIFT_HOST_PLUGIN_DIR) \
 "
 
 SWIFT_CONF_OPTS = \
@@ -448,6 +453,7 @@ define SWIFT_GENERATE_DESTINATION_FILE
 	echo '      "-target", "$(SWIFT_TARGET_NAME)",' >> $(SWIFT_DESTINATION_FILE)
 	echo '      "-use-ld=lld",' >> $(SWIFT_DESTINATION_FILE)
 	echo '      "-tools-directory", "$(SWIFT_NATIVE_PATH)",' >> $(SWIFT_DESTINATION_FILE)
+	echo '      "-plugin-path", "$(SWIFT_HOST_PLUGIN_DIR)",' >> $(SWIFT_DESTINATION_FILE)
 	echo '      "-Xlinker", "-rpath", "-Xlinker", "/usr/lib/swift/$(SWIFT_LIB_SUBDIR)",' >> $(SWIFT_DESTINATION_FILE)
 	echo '      "-Xlinker", "-L$(STAGING_DIR)",' >> $(SWIFT_DESTINATION_FILE)
 	echo '      "-Xlinker", "-L$(STAGING_DIR)/lib",' >> $(SWIFT_DESTINATION_FILE)
