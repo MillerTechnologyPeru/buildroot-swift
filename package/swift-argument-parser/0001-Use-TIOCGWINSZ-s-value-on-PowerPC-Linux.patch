@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Swift Linux <noreply@localhost>
+Date: Wed, 2 Dec 2026 00:41:41 -0500
+Subject: [PATCH] Use TIOCGWINSZ's value on PowerPC Linux
+
+On PowerPC, Linux defines TIOCGWINSZ as _IOR('t', 104, struct winsize),
+a function-like macro Swift does not import ("cannot find 'TIOCGWINSZ' in
+scope"). Use its value there, as on OpenBSD.
+---
+ Sources/ArgumentParser/Utilities/Platform.swift | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/Sources/ArgumentParser/Utilities/Platform.swift b/Sources/ArgumentParser/Utilities/Platform.swift
+index 9b315de..aea2fc1 100644
+--- a/Sources/ArgumentParser/Utilities/Platform.swift
++++ b/Sources/ArgumentParser/Utilities/Platform.swift
+@@ -284,6 +284,10 @@ extension Platform {
+     // TIOCGWINSZ is a complex macro, so we need the flattened value.
+     let tiocgwinsz = Int32(0x4008_7468)
+     let err = ioctl(STDOUT_FILENO, tiocgwinsz, &w)
++    #elseif os(Linux) && (arch(powerpc) || arch(powerpc64) || arch(powerpc64le))
++    // On PowerPC, TIOCGWINSZ is _IOR('t', 104, struct winsize), a macro Swift
++    // doesn't import, so use its value.
++    let err = ioctl(STDOUT_FILENO, UInt(0x4008_7468), &w)
+     #elseif canImport(Musl)
+     let err = ioctl(STDOUT_FILENO, UInt(TIOCGWINSZ), &w)
+     #else
