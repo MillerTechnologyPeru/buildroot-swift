@@ -2,10 +2,10 @@
 # Swift CMake package infrastructure
 #
 # For Swift projects built with CMake: the Swift compiler for the Swift
-# sources, the Swift toolchain's clang for any C sources, both aimed at the
-# target. Buildroot's own cmake-package would hand the project its CMake
-# toolchain file, and with it the GCC cross compiler, which cannot build the
-# C modules Swift imports.
+# sources, the Swift toolchain's clang for any C and assembly sources, all
+# aimed at the target. Buildroot's own cmake-package would hand the project
+# its CMake toolchain file, and with it the GCC cross compiler, which cannot
+# build the C modules Swift imports.
 #
 # Libraries install as Swift's own do: the shared library in the resource
 # directory's platform directory (usr/lib/swift/linux) and the modules in its
@@ -120,6 +120,8 @@ define $(2)_CONFIGURE_CMDS
 		-DCMAKE_C_COMPILER=$$(SWIFT_NATIVE_PATH)/clang \
 		-DCMAKE_C_FLAGS="$$(SWIFT_CMAKE_C_FLAGS) $$($(2)_C_FLAGS)" \
 		-DCMAKE_C_LINK_FLAGS="-target $$(SWIFT_TARGET_NAME) --sysroot=$$(STAGING_DIR)" \
+		-DCMAKE_ASM_COMPILER=$$(SWIFT_NATIVE_PATH)/clang \
+		-DCMAKE_ASM_FLAGS="-target $$(SWIFT_TARGET_NAME) --sysroot=$$(STAGING_DIR) $$(SWIFT_EXTRA_FLAGS)" \
 		-DCMAKE_Swift_COMPILER=$$(SWIFT_NATIVE_PATH)/swiftc \
 		-DCMAKE_Swift_FLAGS="$$($(2)_SWIFT_CMAKE_SWIFT_FLAGS)" \
 		-DCMAKE_Swift_FLAGS_DEBUG="" \
