@@ -1,0 +1,12 @@
+config BR2_PACKAGE_SWIFT_CERTIFICATES
+	bool "swift-certificates"
+	depends on BR2_PACKAGE_SWIFT
+	depends on BR2_ENDIAN = "LITTLE" # swift-crypto
+	select BR2_PACKAGE_SWIFT_FOUNDATION
+	select BR2_PACKAGE_SWIFT_ASN1
+	select BR2_PACKAGE_SWIFT_CRYPTO
+	help
+	  X.509 certificates in Swift: parsing, serializing, building
+	  and verifying them (the X509 module).
+
+	  https://github.com/apple/swift-certificates
