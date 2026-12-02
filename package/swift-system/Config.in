@@ -5,8 +5,10 @@ config BR2_PACKAGE_SWIFT_SYSTEM
 	depends on BR2_PACKAGE_SWIFT
 	help
 	  Swift System provides idiomatic interfaces to system calls and
-	  low-level currency types (the SystemPackage module: FilePath,
-	  Errno, FileDescriptor, ...).
+	  low-level currency types (FilePath, Errno, FileDescriptor, ...).
+
+	  The module is named System, in libSystem, as on Apple's
+	  platforms, rather than the package's SystemPackage.
 
 	  https://github.com/apple/swift-system
 
