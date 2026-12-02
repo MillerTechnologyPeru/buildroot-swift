@@ -1,0 +1,10 @@
+config BR2_PACKAGE_SWIFT_SUBPROCESS
+	bool "swift-subprocess"
+	depends on BR2_PACKAGE_SWIFT
+	select BR2_PACKAGE_SWIFT_FOUNDATION
+	select BR2_PACKAGE_SWIFT_SYSTEM
+	help
+	  Starting and managing child processes from Swift (the
+	  Subprocess module).
+
+	  https://github.com/swiftlang/swift-subprocess
