@@ -1,0 +1,8 @@
+config BR2_PACKAGE_SWIFT_LOG
+	bool "swift-log"
+	depends on BR2_PACKAGE_SWIFT
+	help
+	  The logging API for Swift (the Logging module), with an
+	  in-memory log handler for tests (InMemoryLogging).
+
+	  https://github.com/apple/swift-log
