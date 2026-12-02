@@ -4,12 +4,15 @@ SWIFT_HELLO_SITE = $(SWIFT_HELLO_PKGDIR)/src
 SWIFT_HELLO_SITE_METHOD = local
 SWIFT_HELLO_INSTALL_STAGING = NO
 SWIFT_HELLO_INSTALL_TARGET = YES
-SWIFT_HELLO_DEPENDENCIES = swift swift-foundation
+SWIFT_HELLO_DEPENDENCIES = swift
 SWIFT_HELLO_EXECUTABLES = swift-hello
 
 # Exercise the installed Swift library packages when they are enabled. The
 # corresponding imports in Sources/swift-hello/Hello.swift are guarded with
 # #if canImport(...), so swift-hello still builds when a package is disabled.
+ifeq ($(BR2_PACKAGE_SWIFT_FOUNDATION),y)
+SWIFT_HELLO_DEPENDENCIES += swift-foundation
+endif
 ifeq ($(BR2_PACKAGE_SWIFT_SYSTEM),y)
 SWIFT_HELLO_DEPENDENCIES += swift-system
 endif

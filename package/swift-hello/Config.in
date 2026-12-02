@@ -3,8 +3,10 @@ if BR2_PACKAGE_SWIFT
 config BR2_PACKAGE_SWIFT_HELLO
 	bool "swift-hello"
 	depends on BR2_PACKAGE_SWIFT
-	select BR2_PACKAGE_SWIFT_FOUNDATION
 	help
-	  Demo application for Swift.
-	  
+	  Demo application for Swift. It also checks the parts of the
+	  standard library and, when enabled, Foundation that depend on
+	  the target's byte order and calling convention, and exits with
+	  status 1 if any check fails.
+
 endif
