@@ -27,6 +27,25 @@
 #                         name: Foo for libFoo.so
 #   <PKG>_EXECUTABLES     the executables to install on the target, from
 #                         usr/bin
+#   <PKG>_INSTALL_FROM_BUILDDIR
+#                         YES to stage the libraries and modules straight from
+#                         the build directory instead of with the project's
+#                         install rules, for projects (Apple's) whose rules
+#                         put modules in directories named for the build
+#                         machine's triple, or that have none
+#   <PKG>_C_MODULE_DIRS   with <PKG>_INSTALL_FROM_BUILDDIR, the C modules to
+#                         stage, as <name>:<directory in the source tree>; the
+#                         directory, with its module map, is copied to
+#                         usr/lib/swift/<name>, where Clang finds the module
+#   <PKG>_CMAKE_PACKAGE   with <PKG>_INSTALL_FROM_BUILDDIR, the name of the
+#                         CMake package to stage a configuration for
+#                         (usr/lib/cmake/<name>/<name>Config.cmake), so that
+#                         other projects' find_package() finds the installed
+#                         libraries rather than fetching their own
+#   <PKG>_CMAKE_TARGETS   the targets that configuration defines, as
+#                         <target>=<library>, e.g. SwiftSystem::SystemPackage=System
+#                         for libSystem.so; it gives no include directories,
+#                         as the modules are in the resource directory
 #
 # and, as with the other infrastructures, any of <PKG>_CONFIGURE_CMDS,
 # <PKG>_BUILD_CMDS, <PKG>_INSTALL_STAGING_CMDS or <PKG>_INSTALL_TARGET_CMDS to
@@ -43,6 +62,10 @@ SWIFT_CMAKE_C_FLAGS = \
 	-B$(STAGING_DIR)/usr/lib \
 	-B$(HOST_DIR)/lib/gcc/$(GNU_TARGET_NAME)/$(call qstrip,$(BR2_GCC_VERSION)) \
 	-L$(HOST_DIR)/lib/gcc/$(GNU_TARGET_NAME)/$(call qstrip,$(BR2_GCC_VERSION))
+
+# The two halves of a <PKG>_CMAKE_TARGETS entry, <target>=<library>.
+swift-cmake-target-name = $(firstword $(subst =, ,$(1)))
+swift-cmake-target-library = $(lastword $(subst =, ,$(1)))
 
 ################################################################################
 # inner-swift-cmake-package -- defines how the configuration, compilation and
@@ -62,6 +85,9 @@ $(2)_BUILDDIR = $$($(2)_SRCDIR)/buildroot-build
 $(2)_INSTALL_STAGING ?= YES
 
 $(2)_DEPENDENCIES += host-cmake host-ninja host-pkgconf swift
+
+$(2)_C_MODULES += \
+	$$(foreach module,$$($(2)_C_MODULE_DIRS),$$(firstword $$(subst :, ,$$(module))))
 
 # -no-toolchain-stdlib-rpath: the driver would otherwise give every library
 # and executable a run path to the staging tree's Swift libraries. On the
@@ -128,9 +154,37 @@ endif
 # if not already defined by the package .mk file.
 #
 ifndef $(2)_INSTALL_STAGING_CMDS
+ifeq ($$($(2)_INSTALL_FROM_BUILDDIR),YES)
+define $(2)_INSTALL_STAGING_CMDS
+	mkdir -p $$(STAGING_DIR)/usr/lib/swift/$$(SWIFT_LIB_SUBDIR)/$$(SWIFT_TARGET_ARCH)
+	find $$($(2)_BUILDDIR) \( -name '*.so' -o -name '*.a' \) -type f \
+		-exec cp -f {} $$(STAGING_DIR)/usr/lib/swift/$$(SWIFT_LIB_SUBDIR)/ \;
+	find $$($(2)_BUILDDIR) \( -name '*.swiftmodule' -o -name '*.swiftdoc' \
+		-o -name '*.swiftinterface' \) -type f \
+		-exec cp -f {} $$(STAGING_DIR)/usr/lib/swift/$$(SWIFT_LIB_SUBDIR)/$$(SWIFT_TARGET_ARCH)/ \;
+	$$(foreach module,$$($(2)_C_MODULE_DIRS),\
+		mkdir -p $$(STAGING_DIR)/usr/lib/swift/$$(firstword $$(subst :, ,$$(module)))$$(sep)\
+		cp -rf $$($(2)_SRCDIR)/$$(lastword $$(subst :, ,$$(module)))/. \
+			$$(STAGING_DIR)/usr/lib/swift/$$(firstword $$(subst :, ,$$(module)))/$$(sep)\
+		rm -f $$(STAGING_DIR)/usr/lib/swift/$$(firstword $$(subst :, ,$$(module)))/CMakeLists.txt$$(sep))
+	$$(if $$($(2)_CMAKE_PACKAGE),\
+		mkdir -p $$(STAGING_DIR)/usr/lib/cmake/$$($(2)_CMAKE_PACKAGE)$$(sep)\
+		printf '# The installed libraries for find_package(); the modules are in\n# the Swift resource directory.\n' \
+			> $$(STAGING_DIR)/usr/lib/cmake/$$($(2)_CMAKE_PACKAGE)/$$($(2)_CMAKE_PACKAGE)Config.cmake$$(sep)\
+		$$(foreach target,$$($(2)_CMAKE_TARGETS),\
+			printf 'if(NOT TARGET %s)\n  add_library(%s SHARED IMPORTED)\n  set_target_properties(%s PROPERTIES\n    IMPORTED_LOCATION "$$$${CMAKE_CURRENT_LIST_DIR}/../../swift/%s/lib%s.so")\nendif()\n' \
+				$$(call swift-cmake-target-name,$$(target)) \
+				$$(call swift-cmake-target-name,$$(target)) \
+				$$(call swift-cmake-target-name,$$(target)) \
+				$$(SWIFT_LIB_SUBDIR) \
+				$$(call swift-cmake-target-library,$$(target)) \
+				>> $$(STAGING_DIR)/usr/lib/cmake/$$($(2)_CMAKE_PACKAGE)/$$($(2)_CMAKE_PACKAGE)Config.cmake$$(sep)))
+endef
+else
 define $(2)_INSTALL_STAGING_CMDS
 	DESTDIR=$$(STAGING_DIR) $$(BR2_CMAKE) --install $$($(2)_BUILDDIR)
 endef
+endif
 endif
 
 #
