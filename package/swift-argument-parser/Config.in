@@ -1,0 +1,9 @@
+config BR2_PACKAGE_SWIFT_ARGUMENT_PARSER
+	bool "swift-argument-parser"
+	depends on BR2_PACKAGE_SWIFT
+	select BR2_PACKAGE_SWIFT_FOUNDATION
+	help
+	  Type-safe command-line argument parsing for Swift (the
+	  ArgumentParser module).
+
+	  https://github.com/apple/swift-argument-parser
