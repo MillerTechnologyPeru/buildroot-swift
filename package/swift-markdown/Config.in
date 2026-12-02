@@ -1,0 +1,10 @@
+config BR2_PACKAGE_SWIFT_MARKDOWN
+	bool "swift-markdown"
+	depends on BR2_PACKAGE_SWIFT
+	select BR2_PACKAGE_SWIFT_CMARK
+	select BR2_PACKAGE_SWIFT_ARGUMENT_PARSER
+	help
+	  Parsing, building, editing and analyzing Markdown documents in
+	  Swift (the Markdown module), over cmark-gfm.
+
+	  https://github.com/swiftlang/swift-markdown
