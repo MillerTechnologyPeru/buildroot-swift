@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Swift Linux <noreply@localhost>
+Date: Wed, 2 Dec 2026 00:50:58 -0500
+Subject: [PATCH] Add a CMake build
+
+Builds the Algorithms library, shared or static as BUILD_SHARED_LIBS
+says, against an installed swift-numerics' RealModule.
+---
+ CMakeLists.txt | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+ create mode 100644 CMakeLists.txt
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+new file mode 100644
+index 0000000..9e220ba
+--- /dev/null
++++ b/CMakeLists.txt
+@@ -0,0 +1,20 @@
++cmake_minimum_required(VERSION 3.22...4.2)
++
++project(SwiftAlgorithms
++  LANGUAGES Swift)
++
++set(CMAKE_Swift_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/swift)
++
++# RealModule, from swift-numerics, is found where the toolchain finds its own
++# modules, or in search paths given in CMAKE_Swift_FLAGS.
++file(GLOB sources CONFIGURE_DEPENDS Sources/Algorithms/*.swift)
++
++add_library(Algorithms ${sources})
++target_link_libraries(Algorithms PUBLIC RealModule)
++set_target_properties(Algorithms PROPERTIES
++  INTERFACE_INCLUDE_DIRECTORIES ${CMAKE_Swift_MODULE_DIRECTORY})
++
++install(TARGETS Algorithms
++  ARCHIVE DESTINATION lib
++  LIBRARY DESTINATION lib
++  RUNTIME DESTINATION bin)
