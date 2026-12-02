@@ -16,6 +16,15 @@ menu "Swift libraries"
 	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-atomics/Config.in"
 	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-numerics/Config.in"
 	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-http-types/Config.in"
+	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-certificates/Config.in"
+	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-log/Config.in"
+	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-argument-parser/Config.in"
+	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-subprocess/Config.in"
+	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-algorithms/Config.in"
+	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-cmark/Config.in"
+	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-markdown/Config.in"
+	source "$BR2_EXTERNAL_SWIFT_PATH/package/swift-java-jni-core/Config.in"
+	source "$BR2_EXTERNAL_SWIFT_PATH/package/fhirmodels/Config.in"
 
 endmenu
 
