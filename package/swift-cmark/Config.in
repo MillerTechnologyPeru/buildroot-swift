@@ -1,0 +1,10 @@
+config BR2_PACKAGE_SWIFT_CMARK
+	bool "swift-cmark"
+	depends on BR2_PACKAGE_SWIFT
+	help
+	  cmark-gfm, the CommonMark parser with GitHub Flavored
+	  Markdown's extensions, as Swift uses it: C libraries with
+	  module maps for Swift to import (cmark_gfm,
+	  cmark_gfm_extensions).
+
+	  https://github.com/swiftlang/swift-cmark
