@@ -20,9 +20,10 @@
 #   <PKG>_C_FLAGS         extra C compiler flags
 #   <PKG>_C_MODULES       C modules the project stages in the resource
 #                         directory (usr/lib/swift/<name>); the copies staged
-#                         by an earlier build are removed before configuring,
-#                         or the compiler sees each module defined twice, once
-#                         from the source tree and once from staging
+#                         by an earlier build are removed before configuring
+#                         and before building, or the compiler sees each
+#                         module defined twice, once from the source tree and
+#                         once from staging
 #   <PKG>_LIBRARIES       the shared libraries to install on the target, by
 #                         name: Foo for libFoo.so
 #   <PKG>_EXECUTABLES     the executables to install on the target, from
@@ -146,6 +147,8 @@ endif
 #
 ifndef $(2)_BUILD_CMDS
 define $(2)_BUILD_CMDS
+	$$(foreach module,$$($(2)_C_MODULES),\
+		rm -rf $$(STAGING_DIR)/usr/lib/swift/$$(module)$$(sep))
 	PATH=$$(BR_PATH):$$(SWIFT_NATIVE_PATH) \
 	$$(BR2_CMAKE) --build $$($(2)_BUILDDIR) -j $$(PARALLEL_JOBS)
 endef
