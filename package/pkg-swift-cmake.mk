@@ -106,6 +106,12 @@ $(2)_SWIFT_CMAKE_SWIFT_FLAGS = \
 # platform and architecture directories, which a project would otherwise take
 # from the machine doing the build.
 #
+# CMAKE_Swift_COMPILER_TARGET gives CMake the target's triple, which names the
+# modules where CMake writes them as <module>.swiftmodule/<triple>.swiftmodule
+# (policy CMP0195, from CMake 4.1, which projects requiring up to 4.1 or later
+# turn on): CMake otherwise takes the compiler's default triple, the build
+# machine's, and the target's compiler finds no module for itself.
+#
 ifndef $(2)_CONFIGURE_CMDS
 define $(2)_CONFIGURE_CMDS
 	$$(foreach module,$$($(2)_C_MODULES),\
@@ -125,6 +131,7 @@ define $(2)_CONFIGURE_CMDS
 		-DCMAKE_ASM_FLAGS="-target $$(SWIFT_TARGET_NAME) --sysroot=$$(STAGING_DIR) $$(SWIFT_EXTRA_FLAGS)" \
 		-DCMAKE_Swift_COMPILER=$$(SWIFT_NATIVE_PATH)/swiftc \
 		-DCMAKE_Swift_FLAGS="$$($(2)_SWIFT_CMAKE_SWIFT_FLAGS)" \
+		-DCMAKE_Swift_COMPILER_TARGET=$$(SWIFT_TARGET_NAME) \
 		-DCMAKE_Swift_FLAGS_DEBUG="" \
 		-DCMAKE_Swift_FLAGS_RELEASE="" \
 		-DCMAKE_Swift_FLAGS_RELWITHDEBINFO="" \
@@ -160,13 +167,18 @@ endif
 #
 ifndef $(2)_INSTALL_STAGING_CMDS
 ifeq ($$($(2)_INSTALL_FROM_BUILDDIR),YES)
+# Modules are copied as the build wrote them: a file, or a directory of
+# triples (CMP0195), replacing either kind staged before.
 define $(2)_INSTALL_STAGING_CMDS
 	mkdir -p $$(STAGING_DIR)/usr/lib/swift/$$(SWIFT_LIB_SUBDIR)/$$(SWIFT_TARGET_ARCH)
 	find $$($(2)_BUILDDIR) \( -name '*.so' -o -name '*.a' \) -type f \
 		-exec cp -f {} $$(STAGING_DIR)/usr/lib/swift/$$(SWIFT_LIB_SUBDIR)/ \;
-	find $$($(2)_BUILDDIR) \( -name '*.swiftmodule' -o -name '*.swiftdoc' \
-		-o -name '*.swiftinterface' \) -type f \
-		-exec cp -f {} $$(STAGING_DIR)/usr/lib/swift/$$(SWIFT_LIB_SUBDIR)/$$(SWIFT_TARGET_ARCH)/ \;
+	for module in $$$$(find $$($(2)_BUILDDIR) -name '*.swiftmodule' -type d -prune) \
+		$$$$(find $$($(2)_BUILDDIR) \( -name '*.swiftmodule' -o -name '*.swiftdoc' \
+			-o -name '*.swiftinterface' \) -type f -not -path '*.swiftmodule/*'); do \
+		rm -rf $$(STAGING_DIR)/usr/lib/swift/$$(SWIFT_LIB_SUBDIR)/$$(SWIFT_TARGET_ARCH)/$$$$(basename $$$$module); \
+		cp -rf $$$$module $$(STAGING_DIR)/usr/lib/swift/$$(SWIFT_LIB_SUBDIR)/$$(SWIFT_TARGET_ARCH)/; \
+	done
 	$$(foreach module,$$($(2)_C_MODULE_DIRS),\
 		mkdir -p $$(STAGING_DIR)/usr/lib/swift/$$(firstword $$(subst :, ,$$(module)))$$(sep)\
 		cp -rf $$($(2)_SRCDIR)/$$(lastword $$(subst :, ,$$(module)))/. \
@@ -186,7 +198,12 @@ define $(2)_INSTALL_STAGING_CMDS
 				>> $$(STAGING_DIR)/usr/lib/cmake/$$($(2)_CMAKE_PACKAGE)/$$($(2)_CMAKE_PACKAGE)Config.cmake$$(sep)))
 endef
 else
+# A module staged by an earlier build is removed first: CMake writes a
+# module as a file or as a directory of triples depending on its version
+# (CMP0195), and cannot install one over the other.
 define $(2)_INSTALL_STAGING_CMDS
+	$$(foreach library,$$($(2)_LIBRARIES),\
+		rm -rf $$(STAGING_DIR)/usr/lib/swift/$$(SWIFT_LIB_SUBDIR)/$$(SWIFT_TARGET_ARCH)/$$(library).swiftmodule$$(sep))
 	DESTDIR=$$(STAGING_DIR) $$(BR2_CMAKE) --install $$($(2)_BUILDDIR)
 endef
 endif
