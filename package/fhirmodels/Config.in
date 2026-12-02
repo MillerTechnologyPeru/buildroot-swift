@@ -1,0 +1,40 @@
+config BR2_PACKAGE_FHIRMODELS
+	bool "fhirmodels"
+	depends on BR2_PACKAGE_SWIFT
+	select BR2_PACKAGE_SWIFT_FOUNDATION
+	help
+	  Swift models of HL7 FHIR's resources, for each FHIR release,
+	  over the FMCore library.
+
+	  The models of each release are a large library: choose the
+	  releases needed.
+
+	  https://github.com/apple/FHIRModels
+
+if BR2_PACKAGE_FHIRMODELS
+
+config BR2_PACKAGE_FHIRMODELS_DSTU2
+	bool "DSTU2"
+
+config BR2_PACKAGE_FHIRMODELS_STU3
+	bool "STU3"
+
+config BR2_PACKAGE_FHIRMODELS_R4
+	bool "R4"
+	default y
+	help
+	  FHIR R4, the release most servers implement.
+
+config BR2_PACKAGE_FHIRMODELS_R4B
+	bool "R4B"
+
+config BR2_PACKAGE_FHIRMODELS_R5
+	bool "R5"
+
+config BR2_PACKAGE_FHIRMODELS_BUILD
+	bool "build"
+	help
+	  The models of FHIR's continuous build, ahead of its next
+	  release.
+
+endif
