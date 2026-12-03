@@ -1,0 +1,114 @@
+From c13b33b8b27ece2867bb32611af453b8a1c1df62 Mon Sep 17 00:00:00 2001
+From: Allan Shortlidge <shortlidge@apple.com>
+Date: Fri, 13 Nov 2026 17:50:37 -0800
+Subject: [PATCH] IRGen: Don't create a shadow error variable for typed errors
+ on x86-32
+
+On targets that don't pass swifterror in a register, such as i686,
+emitErrorResultVar() creates a shadow error result slot for the "$error"
+debug variable. It always requested an untyped error slot, so for an
+async function that throws a loadable typed error the slot was created
+with the error's struct storage type and IRGen crashed casting it to a
+pointer type.
+
+The shadow variable describes the thrown value as two dereferences of
+the slot, which is only correct for an 'any Error' pointer. A typed
+error is never stored behind that pointer, so skip the variable for
+typed errors, as the targets that pass swifterror in a register do.
+
+This also removes the "$error" variable from synchronous typed-throws
+functions on these targets. Those didn't crash, but the variable
+described the wrong memory.
+
+Resolves rdar://192701000.
+---
+ lib/IRGen/IRGenSIL.cpp                        | 11 +++-
+ .../typed_throws_async_error_var_32_bit.sil   | 54 +++++++++++++++++++
+ 2 files changed, 63 insertions(+), 2 deletions(-)
+ create mode 100644 test/IRGen/typed_throws_async_error_var_32_bit.sil
+
+diff --git a/lib/IRGen/IRGenSIL.cpp b/lib/IRGen/IRGenSIL.cpp
+index 90fc2fa..27b562f 100644
+--- a/lib/IRGen/IRGenSIL.cpp
++++ b/lib/IRGen/IRGenSIL.cpp
+@@ -6317,8 +6317,15 @@ void IRGenSILFunction::emitErrorResultVar(CanSILFunctionType FnTy,
+   // swifterror in a register.
+   if (IGM.ShouldUseSwiftError)
+     return;
+-  auto ErrorResultSlot = getCalleeErrorResultSlot(IGM.silConv.getSILType(
+-      ErrorInfo, FnTy, IGM.getMaximalTypeExpansionContext()), false);
++  // The shadow variable describes the thrown value as two dereferences of the
++  // error result slot, which is only correct for an 'any Error' pointer. A
++  // typed error is never stored behind that pointer, so don't describe one.
++  SILFunctionConventions fnConv(FnTy, IGM.silConv);
++  if (fnConv.isTypedError())
++    return;
++  auto ErrorResultSlot = getCalleeErrorResultSlot(
++      fnConv.getSILType(ErrorInfo, IGM.getMaximalTypeExpansionContext()),
++      fnConv.isTypedError());
+   auto Var = DbgValue->getVarInfo();
+   assert(Var && "error result without debug info");
+   auto Storage =
+diff --git a/test/IRGen/typed_throws_async_error_var_32_bit.sil b/test/IRGen/typed_throws_async_error_var_32_bit.sil
+new file mode 100644
+index 0000000..ad4e302
+--- /dev/null
++++ b/test/IRGen/typed_throws_async_error_var_32_bit.sil
+@@ -0,0 +1,54 @@
++// RUN: %target-swift-frontend -parse-stdlib -module-name Swift -target i686-unknown-windows-msvc -emit-ir %s | %FileCheck %s
++// RUN: %target-swift-frontend -parse-stdlib -module-name Swift -target i686-unknown-linux-gnu -emit-ir %s | %FileCheck %s
++// RUN: %target-swift-frontend -parse-stdlib -module-name Swift -target i686-unknown-windows-msvc -emit-ir -g %s | %FileCheck %s --check-prefix=DBG --implicit-check-not='name: "$error"'
++
++// REQUIRES: CODEGENERATOR=X86
++
++// x86-32 does not pass swifterror in a register, so IRGen creates a shadow
++// "$error" debug variable that describes the thrown error as two dereferences
++// of the error result slot. That is only correct for an 'any Error' pointer.
++// Creating the variable for a typed error used to crash IRGen for async
++// functions that throw a loadable typed error, and described the wrong memory
++// for synchronous ones, so no "$error" variable is emitted for typed errors.
++
++sil_stage canonical
++
++import Builtin
++
++struct MyError {
++  var x: Builtin.Int32
++  var y: Builtin.Int32
++}
++
++protocol Error {}
++
++// The non-debug runs check that IRGen emits these functions without crashing.
++// The DBG run checks that they have no "$error" variable.
++
++// CHECK-LABEL: define {{.*}}swifttailcc void @async_typed_throws(ptr swiftasync
++sil @async_typed_throws : $@convention(thin) @async () -> @error MyError {
++bb0:
++  debug_value undef : $MyError, var, name "$error", argno 1
++  %r = tuple ()
++  return %r : $()
++}
++
++// CHECK-LABEL: define {{.*}}swiftcc { i32, i32 } @sync_typed_throws(
++sil @sync_typed_throws : $@convention(thin) () -> @error MyError {
++bb0:
++  debug_value undef : $MyError, var, name "$error", argno 1
++  %r = tuple ()
++  return %r : $()
++}
++
++// The typed-throws functions have no "$error" variable. The untyped function
++// below is a control: its "$error" variable must still be emitted, and it is
++// the only one in the module.
++// DBG:     ![[UNTYPED:[0-9]+]] = distinct !DISubprogram(name: "untyped_throws"
++// DBG:     !DILocalVariable(name: "$error", arg: 1, scope: ![[UNTYPED]], {{.*}}flags: DIFlagArtificial)
++sil @untyped_throws : $@convention(thin) () -> @error any Error {
++bb0:
++  debug_value undef : $any Error, var, name "$error", argno 1
++  %r = tuple ()
++  return %r : $()
++}
+-- 
+2.54.0 (Apple Git-157)
+
