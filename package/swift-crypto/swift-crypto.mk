@@ -4,8 +4,9 @@
 #
 ################################################################################
 
-# The latest 3.x: Perry's manifest asks for 3.15.0 up to, not including, 4.0.0.
-SWIFT_CRYPTO_VERSION = 3.15.1
+# Perry links the installed copy (PERRY_SYSTEM_PACKAGES), so its manifest's
+# version range does not apply; swift-certificates takes anything below 6.0.
+SWIFT_CRYPTO_VERSION = 5.2.0
 SWIFT_CRYPTO_SITE = $(call github,apple,swift-crypto,$(SWIFT_CRYPTO_VERSION))
 SWIFT_CRYPTO_LICENSE = Apache-2.0
 SWIFT_CRYPTO_LICENSE_FILES = LICENSE.txt
@@ -36,7 +37,8 @@ SWIFT_CRYPTO_CONF_OPTS = \
 SWIFT_CRYPTO_INSTALL_FROM_BUILDDIR = YES
 SWIFT_CRYPTO_C_MODULE_DIRS = \
 	CCryptoBoringSSL:Sources/CCryptoBoringSSL/include \
-	CCryptoBoringSSLShims:Sources/CCryptoBoringSSLShims/include
+	CXKCP:Sources/CXKCP/include \
+	CXKCPShims:Sources/CXKCPShims/include
 
 # For the CMake projects that link it (swift-certificates).
 SWIFT_CRYPTO_CMAKE_PACKAGE = SwiftCrypto
