@@ -12,7 +12,16 @@ SWIFT_CRYPTO_LICENSE = Apache-2.0
 SWIFT_CRYPTO_LICENSE_FILES = LICENSE.txt
 SWIFT_CRYPTO_DEPENDENCIES = swift-foundation swift-asn1
 
-SWIFT_CRYPTO_LIBRARIES = Crypto _CryptoExtras
+SWIFT_CRYPTO_LIBRARIES = Crypto CryptoExtras
+
+# CryptoExtras was _CryptoExtras before 5.0, which swift-certificates and
+# Perry still use: the module re-exports it (0003-*.patch), and -l_CryptoExtras
+# is this linker script.
+define SWIFT_CRYPTO_INSTALL_OLD_EXTRAS_NAME
+	echo 'INPUT(libCryptoExtras.so)' \
+		> $(STAGING_DIR)/usr/lib/swift/$(SWIFT_LIB_SUBDIR)/lib_CryptoExtras.so
+endef
+SWIFT_CRYPTO_POST_INSTALL_STAGING_HOOKS += SWIFT_CRYPTO_INSTALL_OLD_EXTRAS_NAME
 
 # swift-crypto vendors and statically links BoringSSL, a C, C++ and assembly
 # project, built with the Swift toolchain's clang like its C. BoringSSL picks
@@ -42,6 +51,7 @@ SWIFT_CRYPTO_C_MODULE_DIRS = \
 
 # For the CMake projects that link it (swift-certificates).
 SWIFT_CRYPTO_CMAKE_PACKAGE = SwiftCrypto
-SWIFT_CRYPTO_CMAKE_TARGETS = Crypto=Crypto _CryptoExtras=_CryptoExtras
+SWIFT_CRYPTO_CMAKE_TARGETS = Crypto=Crypto CryptoExtras=CryptoExtras \
+	_CryptoExtras=CryptoExtras
 
 $(eval $(swift-cmake-package))
