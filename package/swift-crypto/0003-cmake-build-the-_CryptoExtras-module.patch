@@ -1,0 +1,25 @@
+From: Alsey Coleman Miller
+Subject: [PATCH] Build the _CryptoExtras compatibility module with CMake
+
+5.x renamed _CryptoExtras to CryptoExtras and keeps the old name as a SwiftPM
+target that re-exports it, which the CMake build does not have.
+swift-certificates and other packages still import _CryptoExtras.
+
+---
+--- a/Sources/CMakeLists.txt	2026-12-05 12:43:28.577871263 -0500
++++ b/Sources/CMakeLists.txt	2026-12-05 12:43:28.581871263 -0500
+@@ -18,3 +18,4 @@
+ add_subdirectory(CryptoBoringWrapper)
+ add_subdirectory(Crypto)
+ add_subdirectory(CryptoExtras)
++add_subdirectory(_CryptoExtras)
+--- /dev/null
++++ b/Sources/_CryptoExtras/CMakeLists.txt	2026-12-05 12:43:28.581871263 -0500
+@@ -0,0 +1,7 @@
++# The name CryptoExtras had before: a module that re-exports it, with no code
++# of its own, for what still imports _CryptoExtras.
++add_library(_CryptoExtras STATIC
++  "Exports.swift")
++
++target_link_libraries(_CryptoExtras PUBLIC
++  CryptoExtras)
