@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SWIFT_SYSTEM_VERSION = 1.9.0
+SWIFT_SYSTEM_VERSION = 1.9.1
 SWIFT_SYSTEM_SITE = $(call github,apple,swift-system,$(SWIFT_SYSTEM_VERSION))
 SWIFT_SYSTEM_LICENSE = Apache-2.0
 SWIFT_SYSTEM_LICENSE_FILES = LICENSE.txt
