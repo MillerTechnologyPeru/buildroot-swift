@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SWIFT_SUBPROCESS_VERSION = 1.0.2
+SWIFT_SUBPROCESS_VERSION = 1.0.3
 SWIFT_SUBPROCESS_SITE = $(call github,swiftlang,swift-subprocess,$(SWIFT_SUBPROCESS_VERSION))
 SWIFT_SUBPROCESS_LICENSE = Apache-2.0
 SWIFT_SUBPROCESS_LICENSE_FILES = LICENSE.txt
