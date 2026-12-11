@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SWIFT_CERTIFICATES_VERSION = 1.21.2
+SWIFT_CERTIFICATES_VERSION = 1.22.0
 SWIFT_CERTIFICATES_SITE = $(call github,apple,swift-certificates,$(SWIFT_CERTIFICATES_VERSION))
 SWIFT_CERTIFICATES_LICENSE = Apache-2.0
 SWIFT_CERTIFICATES_LICENSE_FILES = LICENSE.txt
