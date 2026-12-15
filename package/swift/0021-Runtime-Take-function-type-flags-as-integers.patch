@@ -1,0 +1,257 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alsey Coleman Miller <alseycmiller@gmail.com>
+Date: Tue, 15 Dec 2026 18:30:00 -0500
+Subject: [PATCH] Runtime: Take function type flags as integers
+
+IRGen calls the swift_getFunctionTypeMetadata entry points with the C
+calling convention and passes the flags, the differentiability kind and
+the extended flags as integers, but the runtime declared them as the
+FunctionTypeFlags, FunctionMetadataDifferentiabilityKind and
+ExtendedFunctionTypeFlags classes, passed by value.
+
+Most C ABIs pass a one-word trivially copyable class in a register, the
+same as an integer, so the two sides agree. The 32-bit PowerPC SysV ABI
+passes every aggregate by reference, so on that target the runtime read
+the flags value as a pointer and crashed, for example in XCTest's
+XCTMain.
+
+Take the integer values, as IRGen passes them, and build the classes in
+the functions. This doesn't change the ABI on targets that pass the
+classes in registers.
+
+Fixes https://github.com/swiftlang/swift/issues/95545
+---
+ include/swift/Runtime/Metadata.h          | 23 ++++++-----
+ stdlib/public/runtime/Metadata.cpp        | 48 +++++++++++++++--------
+ stdlib/public/runtime/MetadataLookup.cpp  |  6 +--
+ unittests/runtime/ExtendedExistential.cpp |  3 +-
+ 4 files changed, 50 insertions(+), 30 deletions(-)
+
+diff --git a/include/swift/Runtime/Metadata.h b/include/swift/Runtime/Metadata.h
+index a083a45..d370369 100644
+--- a/include/swift/Runtime/Metadata.h
++++ b/include/swift/Runtime/Metadata.h
+@@ -492,9 +492,14 @@ const WitnessTable * const *
+ swift_allocateWitnessTablePack(const WitnessTable * const *ptr, size_t count);
+ 
+ /// Fetch a uniqued metadata for a function type.
++///
++/// The function type metadata entry points take their flags as the flags'
++/// integer values, as IRGen passes them. Some C ABIs, such as 32-bit
++/// PowerPC's, pass every aggregate by reference, so the flag classes can't
++/// be passed by value here.
+ SWIFT_RUNTIME_EXPORT
+ const FunctionTypeMetadata *
+-swift_getFunctionTypeMetadata(FunctionTypeFlags flags,
++swift_getFunctionTypeMetadata(size_t flags,
+                               const Metadata *const *parameters,
+                               const uint32_t *parameterFlags,
+                               const Metadata *result);
+@@ -502,46 +507,46 @@ swift_getFunctionTypeMetadata(FunctionTypeFlags flags,
+ SWIFT_RUNTIME_EXPORT
+ const FunctionTypeMetadata *
+ swift_getFunctionTypeMetadataDifferentiable(
+-    FunctionTypeFlags flags, FunctionMetadataDifferentiabilityKind diffKind,
++    size_t flags, size_t diffKind,
+     const Metadata *const *parameters, const uint32_t *parameterFlags,
+     const Metadata *result);
+ 
+ SWIFT_RUNTIME_EXPORT
+ const FunctionTypeMetadata *
+ swift_getFunctionTypeMetadataGlobalActor(
+-    FunctionTypeFlags flags, FunctionMetadataDifferentiabilityKind diffKind,
++    size_t flags, size_t diffKind,
+     const Metadata *const *parameters, const uint32_t *parameterFlags,
+     const Metadata *result, const Metadata *globalActor);
+ 
+ SWIFT_RUNTIME_EXPORT
+ const FunctionTypeMetadata *
+ swift_getExtendedFunctionTypeMetadata(
+-    FunctionTypeFlags flags, FunctionMetadataDifferentiabilityKind diffKind,
++    size_t flags, size_t diffKind,
+     const Metadata *const *parameters, const uint32_t *parameterFlags,
+     const Metadata *result, const Metadata *globalActor,
+-    ExtendedFunctionTypeFlags extFlags, const Metadata *thrownError);
++    uint32_t extFlags, const Metadata *thrownError);
+ 
+ SWIFT_RUNTIME_EXPORT
+ const FunctionTypeMetadata *
+-swift_getFunctionTypeMetadata0(FunctionTypeFlags flags,
++swift_getFunctionTypeMetadata0(size_t flags,
+                                const Metadata *result);
+ 
+ SWIFT_RUNTIME_EXPORT
+ const FunctionTypeMetadata *
+-swift_getFunctionTypeMetadata1(FunctionTypeFlags flags,
++swift_getFunctionTypeMetadata1(size_t flags,
+                                const Metadata *arg0,
+                                const Metadata *result);
+ 
+ SWIFT_RUNTIME_EXPORT
+ const FunctionTypeMetadata *
+-swift_getFunctionTypeMetadata2(FunctionTypeFlags flags,
++swift_getFunctionTypeMetadata2(size_t flags,
+                                const Metadata *arg0,
+                                const Metadata *arg1,
+                                const Metadata *result);
+ 
+ SWIFT_RUNTIME_EXPORT
+ const FunctionTypeMetadata *swift_getFunctionTypeMetadata3(
+-                                                FunctionTypeFlags flags,
++                                                size_t flags,
+                                                 const Metadata *arg0,
+                                                 const Metadata *arg1,
+                                                 const Metadata *arg2,
+diff --git a/stdlib/public/runtime/Metadata.cpp b/stdlib/public/runtime/Metadata.cpp
+index fab7e1e..480dba4 100644
+--- a/stdlib/public/runtime/Metadata.cpp
++++ b/stdlib/public/runtime/Metadata.cpp
+@@ -1342,51 +1342,52 @@ public:
+ static SimpleGlobalCache<FunctionCacheEntry, FunctionTypesTag> FunctionTypes;
+ 
+ const FunctionTypeMetadata *
+-swift::swift_getFunctionTypeMetadata0(FunctionTypeFlags flags,
++swift::swift_getFunctionTypeMetadata0(size_t flagsValue,
+                                       const Metadata *result) {
+-  assert(flags.getNumParameters() == 0
++  assert(FunctionTypeFlags::fromIntValue(flagsValue).getNumParameters() == 0
+          && "wrong number of arguments in function metadata flags?!");
+-  return swift_getFunctionTypeMetadata(flags, nullptr, nullptr, result);
++  return swift_getFunctionTypeMetadata(flagsValue, nullptr, nullptr, result);
+ }
+ 
+ const FunctionTypeMetadata *
+-swift::swift_getFunctionTypeMetadata1(FunctionTypeFlags flags,
++swift::swift_getFunctionTypeMetadata1(size_t flagsValue,
+                                       const Metadata *arg0,
+                                       const Metadata *result) {
+-  assert(flags.getNumParameters() == 1
++  assert(FunctionTypeFlags::fromIntValue(flagsValue).getNumParameters() == 1
+          && "wrong number of arguments in function metadata flags?!");
+   const Metadata *parameters[] = { arg0 };
+-  return swift_getFunctionTypeMetadata(flags, parameters, nullptr, result);
++  return swift_getFunctionTypeMetadata(flagsValue, parameters, nullptr, result);
+ }
+ 
+ const FunctionTypeMetadata *
+-swift::swift_getFunctionTypeMetadata2(FunctionTypeFlags flags,
++swift::swift_getFunctionTypeMetadata2(size_t flagsValue,
+                                       const Metadata *arg0,
+                                       const Metadata *arg1,
+                                       const Metadata *result) {
+-  assert(flags.getNumParameters() == 2
++  assert(FunctionTypeFlags::fromIntValue(flagsValue).getNumParameters() == 2
+          && "wrong number of arguments in function metadata flags?!");
+   const Metadata *parameters[] = { arg0, arg1 };
+-  return swift_getFunctionTypeMetadata(flags, parameters, nullptr, result);
++  return swift_getFunctionTypeMetadata(flagsValue, parameters, nullptr, result);
+ }
+ 
+ const FunctionTypeMetadata *
+-swift::swift_getFunctionTypeMetadata3(FunctionTypeFlags flags,
++swift::swift_getFunctionTypeMetadata3(size_t flagsValue,
+                                       const Metadata *arg0,
+                                       const Metadata *arg1,
+                                       const Metadata *arg2,
+                                       const Metadata *result) {
+-  assert(flags.getNumParameters() == 3
++  assert(FunctionTypeFlags::fromIntValue(flagsValue).getNumParameters() == 3
+          && "wrong number of arguments in function metadata flags?!");
+   const Metadata *parameters[] = { arg0, arg1, arg2 };
+-  return swift_getFunctionTypeMetadata(flags, parameters, nullptr, result);
++  return swift_getFunctionTypeMetadata(flagsValue, parameters, nullptr, result);
+ }
+ 
+ const FunctionTypeMetadata *
+-swift::swift_getFunctionTypeMetadata(FunctionTypeFlags flags,
++swift::swift_getFunctionTypeMetadata(size_t flagsValue,
+                                      const Metadata *const *parameters,
+                                      const uint32_t *parameterFlags,
+                                      const Metadata *result) {
++  auto flags = FunctionTypeFlags::fromIntValue(flagsValue);
+   assert(!flags.isDifferentiable()
+          && "Differentiable function type metadata should be obtained using "
+             "'swift_getFunctionTypeMetadataDifferentiable'");
+@@ -1406,9 +1407,13 @@ swift::swift_getFunctionTypeMetadata(FunctionTypeFlags flags,
+ 
+ const FunctionTypeMetadata *
+ swift::swift_getFunctionTypeMetadataDifferentiable(
+-    FunctionTypeFlags flags, FunctionMetadataDifferentiabilityKind diffKind,
++    size_t flagsValue, size_t diffKindValue,
+     const Metadata *const *parameters, const uint32_t *parameterFlags,
+     const Metadata *result) {
++  auto flags = FunctionTypeFlags::fromIntValue(flagsValue);
++  FunctionMetadataDifferentiabilityKind diffKind(
++      static_cast<enum FunctionMetadataDifferentiabilityKind::Value>(
++          diffKindValue));
+   assert(!flags.hasGlobalActor()
+          && "Global actor function type metadata should be obtained using "
+             "'swift_getFunctionTypeMetadataGlobalActor'");
+@@ -1427,9 +1432,13 @@ swift::swift_getFunctionTypeMetadataDifferentiable(
+ 
+ const FunctionTypeMetadata *
+ swift::swift_getFunctionTypeMetadataGlobalActor(
+-    FunctionTypeFlags flags, FunctionMetadataDifferentiabilityKind diffKind,
++    size_t flagsValue, size_t diffKindValue,
+     const Metadata *const *parameters, const uint32_t *parameterFlags,
+     const Metadata *result, const Metadata *globalActor) {
++  auto flags = FunctionTypeFlags::fromIntValue(flagsValue);
++  FunctionMetadataDifferentiabilityKind diffKind(
++      static_cast<enum FunctionMetadataDifferentiabilityKind::Value>(
++          diffKindValue));
+   assert(!flags.hasExtendedFlags()
+          && "Extended flags function type metadata should be obtained using "
+          "'swift_getExtendedFunctionTypeMetadata'");
+@@ -1476,10 +1485,15 @@ namespace {
+ 
+ const FunctionTypeMetadata *
+ swift::swift_getExtendedFunctionTypeMetadata(
+-    FunctionTypeFlags flags, FunctionMetadataDifferentiabilityKind diffKind,
++    size_t flagsValue, size_t diffKindValue,
+     const Metadata *const *parameters, const uint32_t *parameterFlags,
+     const Metadata *result, const Metadata *globalActor,
+-    ExtendedFunctionTypeFlags extFlags, const Metadata *thrownError) {
++    uint32_t extFlagsValue, const Metadata *thrownError) {
++  auto flags = FunctionTypeFlags::fromIntValue(flagsValue);
++  FunctionMetadataDifferentiabilityKind diffKind(
++      static_cast<enum FunctionMetadataDifferentiabilityKind::Value>(
++          diffKindValue));
++  auto extFlags = ExtendedFunctionTypeFlags::fromIntValue(extFlagsValue);
+   assert(flags.hasExtendedFlags() || extFlags.getIntValue() == 0);
+   assert(flags.hasExtendedFlags() || thrownError == nullptr);
+ 
+diff --git a/stdlib/public/runtime/MetadataLookup.cpp b/stdlib/public/runtime/MetadataLookup.cpp
+index df087e7..c94025c 100644
+--- a/stdlib/public/runtime/MetadataLookup.cpp
++++ b/stdlib/public/runtime/MetadataLookup.cpp
+@@ -2221,10 +2221,10 @@ public:
+ 
+     return BuiltType(
+         swift_getExtendedFunctionTypeMetadata(
+-            flags, diffKind, paramTypes.data(),
++            flags.getIntValue(), diffKind.getIntValue(), paramTypes.data(),
+             flags.hasParameterFlags() ? paramFlags.data() : nullptr,
+-            result.getMetadata(), globalActorType.getMetadataOrNull(), extFlags,
+-            thrownError.getMetadataOrNull()));
++            result.getMetadata(), globalActorType.getMetadataOrNull(),
++            extFlags.getIntValue(), thrownError.getMetadataOrNull()));
+   }
+ 
+   TypeLookupErrorOr<BuiltType> createImplFunctionType(
+diff --git a/unittests/runtime/ExtendedExistential.cpp b/unittests/runtime/ExtendedExistential.cpp
+index 6cea942..a78f719 100644
+--- a/unittests/runtime/ExtendedExistential.cpp
++++ b/unittests/runtime/ExtendedExistential.cpp
+@@ -42,7 +42,8 @@ static const Metadata *metadata(unsigned n) {
+                                            TupleTypeFlags().withNumElements(0),
+                                            nullptr, nullptr, nullptr).Value;
+   while (n--) {
+-    result = swift_getFunctionTypeMetadata(FunctionTypeFlags().withNumParameters(0),
++    result = swift_getFunctionTypeMetadata(
++        FunctionTypeFlags().withNumParameters(0).getIntValue(),
+                                            nullptr, nullptr, result);
+   }
+   return result;
+-- 
+2.47.3
+
