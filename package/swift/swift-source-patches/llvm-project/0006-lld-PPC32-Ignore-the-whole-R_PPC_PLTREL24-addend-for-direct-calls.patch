@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alsey Coleman Miller <alseycmiller@gmail.com>
+Date: Tue, 15 Dec 2026 18:40:00 -0500
+Subject: [PATCH] [lld][PPC32] Ignore the whole R_PPC_PLTREL24 addend for
+ direct calls
+
+The r_addend of R_PPC_PLTREL24 chooses the call stub: 0 for a stub
+relative to the GOT, or 0x8000 plus the offset of the object's .got2
+for one relative to r30. ld -r merges the .got2 sections of its inputs
+and adds each input's .got2 offset to the addends, so a relocatable
+object can carry, for example, 0x8368.
+
+When the target is not preemptible the call is optimized to a direct
+R_PC branch, and only the 0x8000 bit was cleared. The rest of the
+addend was added to the target, so the branch landed 0x368 bytes past
+the function. Swift Build links each module with ld -r before linking
+products, so local calls in Swift packages built for 32-bit PowerPC
+jumped into the middle of other functions.
+
+GNU ld ignores the addend of a PLTREL24 call it resolves directly; do
+the same.
+---
+ lld/ELF/Relocations.cpp | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/lld/ELF/Relocations.cpp b/lld/ELF/Relocations.cpp
+index 608cdd0..95ad3d5 100644
+--- a/lld/ELF/Relocations.cpp
++++ b/lld/ELF/Relocations.cpp
+@@ -1060,10 +1060,13 @@ void RelocationScanner::processAux(RelExpr expr, RelType type, uint64_t offset,
+   const bool isIfunc = sym.isGnuIFunc();
+   if (!sym.isPreemptible && (!isIfunc || ctx.arg.zIfuncNoplt)) {
+     if (expr != R_GOT_PC) {
+-      // The 0x8000 bit of r_addend of R_PPC_PLTREL24 is used to choose call
+-      // stub type. It should be ignored if optimized to R_PC.
++      // The r_addend of R_PPC_PLTREL24 only chooses the call stub type: 0
++      // for a stub relative to the GOT, or 0x8000 plus the offset of the
++      // object's .got2 for one relative to r30, which ld -r adds to as it
++      // merges .got2 sections. It isn't part of the target, so ignore it all
++      // if optimized to R_PC, as GNU ld does.
+       if (ctx.arg.emachine == EM_PPC && expr == RE_PPC32_PLTREL)
+-        addend &= ~0x8000;
++        addend = 0;
+       // R_HEX_GD_PLT_B22_PCREL (call a@GDPLT) is transformed into
+       // call __tls_get_addr even if the symbol is non-preemptible.
+       if (!(ctx.arg.emachine == EM_HEXAGON &&
+-- 
+2.47.3
+
