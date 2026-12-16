@@ -1,0 +1,116 @@
+From 271c425b80a8b8ab9f03655703ebc75d873c6646 Mon Sep 17 00:00:00 2001
+From: Allan Shortlidge <shortlidge@apple.com>
+Date: Tue, 15 Dec 2026 10:13:21 -0800
+Subject: [PATCH] Serialization: Serialize the raw values of `@c` enums.
+
+An `@c` enum has the same C-compatible layout as an `@objc` enum, so the tag of
+each case is its raw value. Only the raw values of `@objc` enums were written
+to modules, though, so a client that imported a public `@c` enum used the
+declaration order of each case as its tag instead. Values passed between the
+modules then had the wrong raw values and didn't compare equal:
+
+    @c public enum E: UInt32 {
+      case a = 5
+      case b = 7
+    }
+
+    // In a client module, `E.b` was lowered as `i32 1` instead of `i32 7`.
+
+Serialize the raw values of every C-compatible enum. A `@c` enum case may lack
+an integer raw value if the enum is invalid or was built from a module
+interface, which doesn't print `@c` raw values yet, so skip those cases instead
+of asserting.
+
+Resolves rdar://195184796 and https://github.com/swiftlang/swift/issues/95500.
+
+Upstream: https://github.com/swiftlang/swift/pull/95538 (merged to main after swift-6.4.3-RELEASE)
+Backported without the test changes to files 6.4.3 lacks or that differ there:
+AllowErrors/invalid-top.swift and the two crashers moved to crashers_fixed.
+---
+diff --git a/lib/Serialization/Serialization.cpp b/lib/Serialization/Serialization.cpp
+index 0c4e384212ac5..dd00d17dfd74f 100644
+--- a/lib/Serialization/Serialization.cpp
++++ b/lib/Serialization/Serialization.cpp
+@@ -5378,18 +5378,21 @@ class Serializer::DeclSerializer : public DeclVisitor<DeclSerializer> {
+     for (Type dependency : collectDependenciesFromType(ty->getCanonicalType()))
+       nameComponentsAndDependencies.push_back(S.addTypeRef(dependency));
+ 
+-    // We only serialize the raw values of @objc enums, because they're part
+-    // of the ABI. That isn't the case for Swift enums.
++    // We only serialize the raw values of @objc and @c enums, because they're
++    // part of the ABI. That isn't the case for Swift enums.
+     auto rawValueKind = EnumElementRawValueKind::None;
+     bool isNegative = false, isRawValueImplicit = false;
+     StringRef RawValueText;
+-    if (elem->getParentEnum()->isObjC()) {
+-      // Currently ObjC enums always have integer raw values.
+-      rawValueKind = EnumElementRawValueKind::IntegerLiteral;
+-      auto ILE = cast<IntegerLiteralExpr>(elem->getRawValueExpr());
+-      RawValueText = ILE->getDigitsText();
+-      isNegative = ILE->isNegative();
+-      isRawValueImplicit = ILE->isImplicit();
++    if (elem->getParentEnum()->isCCompatibleEnum()) {
++      // Valid C-compatible enums always have integer raw values. An invalid
++      // enum, or a @c enum that was loaded from a module interface, may not.
++      if (auto ILE =
++              dyn_cast_or_null<IntegerLiteralExpr>(elem->getRawValueExpr())) {
++        rawValueKind = EnumElementRawValueKind::IntegerLiteral;
++        RawValueText = ILE->getDigitsText();
++        isNegative = ILE->isNegative();
++        isRawValueImplicit = ILE->isImplicit();
++      }
+     }
+ 
+     unsigned abbrCode = S.DeclTypeAbbrCodes[EnumElementLayout::Code];
+diff --git a/test/Serialization/c_enum_raw_values.swift b/test/Serialization/c_enum_raw_values.swift
+new file mode 100644
+index 0000000000000..181c9e788e833
+--- /dev/null
++++ b/test/Serialization/c_enum_raw_values.swift
+@@ -0,0 +1,46 @@
++// RUN: %empty-directory(%t)
++// RUN: split-file %s %t
++
++/// The tags of a C-compatible enum are its raw values, so a client of the
++/// module that declares the enum needs the raw values to lower its cases.
++// RUN: %target-swift-frontend -emit-module %t/Lib.swift -module-name Lib \
++// RUN:   -o %t
++// RUN: %target-swift-frontend -emit-ir -module-name main %t/main.swift -I %t \
++// RUN:   | %FileCheck %s
++
++//--- Lib.swift
++
++@c public enum E: Int32 {
++  case a = 5
++  case b = 7
++  case c // 8
++  case d = -1
++}
++
++//--- main.swift
++
++import Lib
++
++// CHECK-LABEL: define hidden swiftcc i32 @"$s4main5makeB{{.*}}F"()
++// CHECK: ret i32 7
++func makeB() -> E { .b }
++
++// CHECK-LABEL: define hidden swiftcc i32 @"$s4main5makeD{{.*}}F"()
++// CHECK: ret i32 -1
++func makeD() -> E { .d }
++
++// CHECK-LABEL: define hidden swiftcc i32 @"$s4main3use{{.*}}F"(i32 %0)
++func use(_ x: E) -> Int32 {
++  // CHECK: switch i32 %0, label %{{.+}} [
++  // CHECK-DAG: i32 5, label %[[CASE_A:.+]]
++  // CHECK-DAG: i32 7, label %[[CASE_B:.+]]
++  // CHECK-DAG: i32 8, label %[[CASE_C:.+]]
++  // CHECK-DAG: i32 -1, label %[[CASE_D:.+]]
++  // CHECK: ]
++  switch x {
++  case .a: return 10
++  case .b: return 11
++  case .c: return 12
++  case .d: return 13
++  }
++}
