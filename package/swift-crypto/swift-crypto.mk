@@ -6,7 +6,7 @@
 
 # Perry links the installed copy (PERRY_SYSTEM_PACKAGES), so its manifest's
 # version range does not apply; swift-certificates takes anything below 6.0.
-SWIFT_CRYPTO_VERSION = 5.2.0
+SWIFT_CRYPTO_VERSION = 5.3.0
 SWIFT_CRYPTO_SITE = $(call github,apple,swift-crypto,$(SWIFT_CRYPTO_VERSION))
 SWIFT_CRYPTO_LICENSE = Apache-2.0
 SWIFT_CRYPTO_LICENSE_FILES = LICENSE.txt
