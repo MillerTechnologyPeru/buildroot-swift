@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SWIFT_ASN1_VERSION = 1.7.6
+SWIFT_ASN1_VERSION = 1.8.0
 SWIFT_ASN1_SITE = $(call github,apple,swift-asn1,$(SWIFT_ASN1_VERSION))
 SWIFT_ASN1_LICENSE = Apache-2.0
 SWIFT_ASN1_LICENSE_FILES = LICENSE.txt
