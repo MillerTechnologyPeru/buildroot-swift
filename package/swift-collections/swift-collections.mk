@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SWIFT_COLLECTIONS_VERSION = 1.7.7
+SWIFT_COLLECTIONS_VERSION = 1.7.8
 SWIFT_COLLECTIONS_SITE = $(call github,apple,swift-collections,$(SWIFT_COLLECTIONS_VERSION))
 SWIFT_COLLECTIONS_LICENSE = Apache-2.0
 SWIFT_COLLECTIONS_LICENSE_FILES = LICENSE.txt
