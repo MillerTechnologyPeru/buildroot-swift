@@ -1,0 +1,33 @@
+From 963d5565345d810d81f31656035a2b0004ecf071 Mon Sep 17 00:00:00 2001
+From: Alsey Coleman Miller <alseycmiller@gmail.com>
+Date: Tue, 29 Dec 2026 08:51:56 -0500
+Subject: [AST] Treat the Swift runtime as always available on 32-bit iOS
+
+32-bit iOS ended before Swift became part of the OS, so on a 32-bit iOS
+device the Swift runtime is always bundled with the app and matches the
+compiler. Report every runtime feature as available there instead of
+tying it to an iOS release the architecture never had.
+
+Upstream: https://github.com/swiftlang/swift/pull/95874 (draft)
+Signed-off-by: Alsey Coleman Miller <alseycmiller@gmail.com>
+---
+ lib/AST/Availability.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/lib/AST/Availability.cpp b/lib/AST/Availability.cpp
+index 072f955906a..fd63b088e22 100644
+--- a/lib/AST/Availability.cpp
++++ b/lib/AST/Availability.cpp
+@@ -924,6 +924,12 @@ AvailabilityRange ASTContext::getSwiftAvailability(unsigned major,
+                                                    unsigned minor) const {
+   auto target = LangOpts.Target;
+ 
++  // 32-bit iOS ended before Swift became part of the OS, so the runtime is
++  // always bundled and matches the compiler.
++  if (target.isiOS() && !target.isTvOS() && target.isArch32Bit() &&
++      !target.isSimulatorEnvironment())
++    return AvailabilityRange::alwaysAvailable();
++
+   // Deal with special cases for Swift 5.3 and lower
+   if (major == 5 && minor <= 3) {
+     if (target.getArchName() == "arm64e")
