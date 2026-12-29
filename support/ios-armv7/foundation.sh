@@ -1,12 +1,12 @@
 #!/bin/bash
-# Builds Foundation for armv7 iOS: swift-foundation's two modules merged into
+# Builds Foundation for 32-bit iOS: swift-foundation's two modules merged into
 # one named Foundation, over Overlays/Foundation, as Scripts/build-foundation.sh
 # does for macOS. /src is the frameworks checkout, /pkg the packages it pins,
 # already fetched and patched (swift-foundation, swift-foundation-icu,
 # swift-collections).
 . /ios/env.sh
-swiftc=/ios/bin/armv7-apple-ios-swiftc; clang=/ios/bin/armv7-apple-ios-clang
-root=/src; work=/work/b-foundation; packages=/pkg; foundation=$packages/swift-foundation
+swiftc=/ios/bin/$ARCH-apple-ios-swiftc; clang=/ios/bin/$ARCH-apple-ios-clang
+root=/src; work=/work/b-foundation-$ARCH; packages=/pkg; foundation=$packages/swift-foundation
 obj=$work/objects; modules=$work/modules; mkdir -p $obj $modules; objects=()
 jobs=$(nproc); n=0
 spawn() { "$@" & n=$((n+1)); [ $n -lt $jobs ] || { wait -n || touch $work/failed; n=$((n-1)); }; }
@@ -52,4 +52,5 @@ $swiftc -module-name Foundation -module-link-name swiftFoundation -package-name 
     -Xlinker -install_name -Xlinker @rpath/libswiftFoundation.dylib -o $work/libswiftFoundation.dylib > $work/Foundation.log 2>&1
 rc=$?; echo "Foundation exit $rc errors $(grep -ac 'error:' $work/Foundation.log)"
 grep -a "error:\|^  \"" $work/Foundation.log | sed -E 's/^[^ ]*:[0-9]+:[0-9]+: //' | cut -c1-220 | sort | uniq -c | sort -rn | head -25
-[ $rc != 0 ] || { d=$RES/iphoneos; for m in Foundation InternalCollectionsUtilities DequeModule OrderedCollections _RopeModule; do mkdir -p $d/$m.swiftmodule; s=$modules/$m.swiftmodule; [ -f $s ] || s=$work/$m.swiftmodule; cp $s $d/$m.swiftmodule/armv7-apple-ios.swiftmodule; done; cp $work/libswiftFoundation.dylib $d/; echo installed; }
+[ $rc != 0 ] || { d=$RES/iphoneos; for m in Foundation InternalCollectionsUtilities DequeModule OrderedCollections _RopeModule; do mkdir -p $d/$m.swiftmodule; s=$modules/$m.swiftmodule; [ -f $s ] || s=$work/$m.swiftmodule; cp $s $d/$m.swiftmodule/$ARCH-apple-ios.swiftmodule; done; install_dylib $work/libswiftFoundation.dylib $d; echo installed; }
+exit $rc
