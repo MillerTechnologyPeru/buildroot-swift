@@ -1,8 +1,10 @@
 #!/bin/bash
-# Builds a Linux toolchain that cross compiles Swift and C for armv7 iOS 10, as
+# Builds a Linux toolchain that cross compiles Swift and C for 32-bit iOS 10
+# (armv7 and armv7s, or those named with --arch), as
 # the Docker image swift-ios-armv7. README.md says what it is made of.
 #
-#   build.sh --sdk <iPhoneOS.sdk> [--clang-rt <libclang_rt.ios.a>] [--work <dir>] [step...]
+#   build.sh --sdk <iPhoneOS.sdk> [--clang-rt <libclang_rt.ios.a>] [--work <dir>]
+#            [--arch armv7|armv7s]... [step...]
 #
 # --sdk is an iOS SDK from Xcode; it is copied, never changed. --clang-rt is
 # Xcode's libclang_rt.ios.a, optional: its armv7 slice joins LLVM's builtins.
@@ -12,18 +14,20 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 patches=$here/../../package/swift
-sdk= clang_rt= work=$PWD/work steps=()
+sdk= clang_rt= work=$PWD/work steps=() archs=()
 while [ $# -gt 0 ]; do
     case $1 in
     --sdk) sdk=$2; shift ;;
     --clang-rt) clang_rt=$2; shift ;;
     --work) work=$2; shift ;;
-    -*) sed -n '2,12p' "$0" >&2; exit 1 ;;
+    --arch) archs+=("$2"); shift ;;
+    -*) sed -n '2,14p' "$0" >&2; exit 1 ;;
     *) steps+=("$1") ;;
     esac
     shift
 done
 [ ${#steps[@]} -gt 0 ] || steps=(image sdk sources builtins core overlays runtime os foundation toolchain test)
+[ ${#archs[@]} -gt 0 ] || archs=(armv7 armv7s)
 mkdir -p "$work"; work=$(cd "$work" && pwd)
 tag=$(sed -n 's/^SWIFT_VERSION = \(.*\)$/swift-\1-RELEASE/p' "$patches/swift.mk")
 src=$work/src
@@ -38,7 +42,7 @@ fetch() { # directory url ref: one commit, or a tag
 }
 # Runs a command in the cross image, this directory at /ios and the work directory at /work.
 run() {
-    docker run --rm -v "$here:/ios:ro" -v "$work:/work" -v "$src/swift:/swift" \
+    docker run --rm -e "ARCH=${arch:-armv7}" -v "$here:/ios:ro" -v "$work:/work" -v "$src/swift:/swift" \
         -v "$src/frameworks:/src:ro" -v "$src/packages:/pkg:ro" \
         -v "$src/llvm-project/compiler-rt:/compiler-rt:ro" swift-darwin-cross "$@"
 }
@@ -96,11 +100,12 @@ step_core() {
     run bash -c '/ios/core.sh "-DCMAKE_Swift_FLAGS=-disable-clang-target -Xfrontend -disable-availability-checking" \
         -DSwiftCore_ENABLE_CONCURRENCY=YES -Ddispatch_IMPLIB=/work/iPhoneOS.sdk/usr/lib/libSystem.tbd \
         -Ddispatch_INCLUDE_DIR=/work/iPhoneOS.sdk/usr/include \
-        && ninja -C /work/b-core > /work/core-build.log 2>&1 && cmake --install /work/b-core > /work/core-install.log \
+        && ninja -C /work/b-core-$ARCH > /work/core-$ARCH-build.log 2>&1 && cmake --install /work/b-core-$ARCH > /work/core-$ARCH-install.log \
         && /ios/install-runtime.sh'
 }
 
-step_overlays() { run /ios/overlay.sh Darwin ObjectiveC CoreFoundation Combine Dispatch; }
+# CoreFoundation's C module imports Dispatch, so that overlay comes first.
+step_overlays() { run /ios/overlay.sh Darwin ObjectiveC Combine Dispatch CoreFoundation; }
 
 step_runtime() {
     run bash -c 'set -e; r=/work/toolchain/lib/swift/iphoneos
@@ -124,12 +129,14 @@ step_toolchain() {
 step_test() {
     for program in hello system regex foundation; do
         docker run --rm -v "$here/test:/test:ro" swift-ios-armv7 bash -c \
-            "armv7-apple-ios-swiftc -O -parse-as-library /test/$program.swift -o /tmp/$program && file /tmp/$program" |
-            grep 'Mach-O armv7 executable' || { echo "$program.swift did not build" >&2; exit 1; }
+            "$arch-apple-ios-swiftc -O -parse-as-library /test/$program.swift -o /tmp/$program && /opt/cctools/bin/lipo -info /tmp/$program" |
+            grep "is architecture: $arch\$" || { echo "$program.swift did not build for $arch" >&2; exit 1; }
     done
 }
 
 for step in "${steps[@]}"; do
-    echo "== $step"
-    "step_$step"
+    case $step in
+    image | sdk | sources | toolchain) echo "== $step"; "step_$step" ;;
+    *) for arch in "${archs[@]}"; do echo "== $step ($arch)"; "step_$step"; done ;;
+    esac
 done
