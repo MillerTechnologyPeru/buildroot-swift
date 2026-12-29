@@ -1,0 +1,142 @@
+From 9a8d001b7f9d8250dc2c415006a33da128e64cb0 Mon Sep 17 00:00:00 2001
+From: Alsey Coleman Miller <alseycmiller@gmail.com>
+Date: Tue, 29 Dec 2026 08:51:56 -0500
+Subject: Use the declared deployment target for 32-bit iOS builds
+
+32-bit iOS ends with iOS 10, which is older than the oldest iOS version
+SwiftPM otherwise supports, so raising the deployment target to that
+version produces a target the compiler rejects. For a 32-bit iOS triple,
+use the version the package declares, or iOS 9.0 if it declares none, for
+the native build system's -target and for the deployment target sent to
+Swift Build in the PIF. Also report a deployment target below the SDK's
+range as a warning rather than an error for such a build.
+
+Upstream: https://github.com/swiftlang/swift-package-manager/pull/10988 (draft)
+Signed-off-by: Alsey Coleman Miller <alseycmiller@gmail.com>
+---
+ Sources/Build/BuildPlan/BuildPlan.swift                  | 14 +++++++++++++-
+ Sources/SwiftBuildSupport/PIFBuilder.swift               |  7 +++++--
+ .../SwiftBuildSupport/PackagePIFBuilder+Helpers.swift    |  9 +++++++++
+ Sources/SwiftBuildSupport/PackagePIFBuilder.swift        |  8 ++++++++
+ Sources/SwiftBuildSupport/SwiftBuildSystem.swift         |  6 ++++++
+ 5 files changed, 41 insertions(+), 3 deletions(-)
+
+diff --git a/Sources/Build/BuildPlan/BuildPlan.swift b/Sources/Build/BuildPlan/BuildPlan.swift
+index 1960c4ed3..968991c28 100644
+--- a/Sources/Build/BuildPlan/BuildPlan.swift
++++ b/Sources/Build/BuildPlan/BuildPlan.swift
+@@ -74,6 +74,9 @@ extension BuildParameters {
+         return []
+     }
+ 
++    /// The oldest iOS version used as the deployment target of a 32-bit build.
++    private static let oldest32BitIOSVersion: PlatformVersion = "9.0"
++
+     /// Computes the target triple arguments for a given resolved target.
+     public func tripleArgs(for target: ResolvedModule) throws -> [String] {
+         // confusingly enough this is the triple argument, not the target argument
+@@ -83,7 +86,16 @@ extension BuildParameters {
+         if self.triple.isDarwin() {
+             let platform = self.buildEnvironment.platform
+             let supportedPlatform = target.getSupportedPlatform(for: platform, usingXCTest: target.type == .test)
+-            args += [self.triple.tripleString(forPlatformVersion: supportedPlatform.version.versionString)]
++            var version = supportedPlatform.version
++
++            // 32-bit iOS ends with iOS 10, which is older than the oldest version otherwise supported, so use
++            // the version the package declares instead of the raised one.
++            if self.triple.os == .ios, self.triple.arch?.is32Bit == true {
++                let declared = target.supportedPlatforms.first(where: { $0.platform == platform })?.version
++                version = min(version, max(declared ?? Self.oldest32BitIOSVersion, Self.oldest32BitIOSVersion))
++            }
++
++            args += [self.triple.tripleString(forPlatformVersion: version.versionString)]
+         } else {
+             args += [self.triple.tripleString]
+         }
+diff --git a/Sources/SwiftBuildSupport/PIFBuilder.swift b/Sources/SwiftBuildSupport/PIFBuilder.swift
+index 420e85c34..e99b2105d 100644
+--- a/Sources/SwiftBuildSupport/PIFBuilder.swift
++++ b/Sources/SwiftBuildSupport/PIFBuilder.swift
+@@ -467,7 +467,8 @@ public final class PIFBuilder {
+             }
+ 
+             let packagePIFBuilderDelegate = PackagePIFBuilderDelegate(
+-                package: package
++                package: package,
++                isBuildingFor32BitIOS: buildParameters.triple.os == .ios && buildParameters.triple.arch?.is32Bit == true
+             )
+             let packagePIFBuilder = PackagePIFBuilder(
+                 modulesGraph: self.graph,
+@@ -670,9 +671,11 @@ public final class PIFBuilder {
+ 
+ fileprivate final class PackagePIFBuilderDelegate: PackagePIFBuilder.BuildDelegate {
+     let package: ResolvedPackage
++    let isBuildingFor32BitIOS: Bool
+ 
+-    init(package: ResolvedPackage) {
++    init(package: ResolvedPackage, isBuildingFor32BitIOS: Bool) {
+         self.package = package
++        self.isBuildingFor32BitIOS = isBuildingFor32BitIOS
+     }
+ 
+     var isRootPackage: Bool {
+diff --git a/Sources/SwiftBuildSupport/PackagePIFBuilder+Helpers.swift b/Sources/SwiftBuildSupport/PackagePIFBuilder+Helpers.swift
+index da9f3ae77..bdae69f7f 100644
+--- a/Sources/SwiftBuildSupport/PackagePIFBuilder+Helpers.swift
++++ b/Sources/SwiftBuildSupport/PackagePIFBuilder+Helpers.swift
+@@ -465,6 +465,15 @@ extension PackageGraph.ResolvedModule {
+                 deploymentTargets[targetPlatform] = mappedVersion
+             }
+         }
++
++        // 32-bit iOS ends with iOS 10, which is older than the oldest version otherwise supported, so use
++        // the version the package declares instead of the raised one.
++        if delegate.isBuildingFor32BitIOS {
++            let oldest32BitVersion: PlatformVersion = "9.0"
++            let derived = self.getSupportedPlatform(for: .iOS, usingXCTest: isUsingXCTest).version
++            let declared = self.supportedPlatforms.first(where: { $0.platform == .iOS })?.version
++            deploymentTargets[.iOS] = min(derived, max(declared ?? oldest32BitVersion, oldest32BitVersion)).versionString
++        }
+         return deploymentTargets
+     }
+ 
+diff --git a/Sources/SwiftBuildSupport/PackagePIFBuilder.swift b/Sources/SwiftBuildSupport/PackagePIFBuilder.swift
+index 7273bea94..d7463232d 100644
+--- a/Sources/SwiftBuildSupport/PackagePIFBuilder.swift
++++ b/Sources/SwiftBuildSupport/PackagePIFBuilder.swift
+@@ -168,6 +168,10 @@ public final class PackagePIFBuilder {
+ 
+         /// Validates the specified macro fingerprint. Each remote package has a fingerprint.
+         func validateMacroFingerprint(for macroModule: ResolvedModule) -> Bool
++
++        /// Whether the build is for 32-bit iOS, which ends with iOS 10 and so needs a deployment target
++        /// older than the oldest version otherwise supported.
++        var isBuildingFor32BitIOS: Bool { get }
+     }
+ 
+     /// Records the results of applying build tool plugins to modules in the package.
+@@ -855,3 +859,7 @@ extension PackagePIFBuilder.LinkedPackageBinary {
+         }
+     }
+ }
++
++extension PackagePIFBuilder.BuildDelegate {
++    public var isBuildingFor32BitIOS: Bool { false }
++}
+diff --git a/Sources/SwiftBuildSupport/SwiftBuildSystem.swift b/Sources/SwiftBuildSupport/SwiftBuildSystem.swift
+index 99f06cf11..192bf8376 100644
+--- a/Sources/SwiftBuildSupport/SwiftBuildSystem.swift
++++ b/Sources/SwiftBuildSupport/SwiftBuildSystem.swift
+@@ -1040,6 +1040,12 @@ public final class SwiftBuildSystem: SPMBuildCore.BuildSystem {
+             settings["ONLY_ACTIVE_ARCH"] = "YES"
+         }
+ 
++        // 32-bit iOS ends with iOS 10, which is older than the oldest deployment target recent SDKs list,
++        // so don't fail the build over a deployment target below the SDK's range.
++        if buildParameters.triple.os == .ios, buildParameters.triple.arch?.is32Bit == true {
++            settings["__DIAGNOSE_INVALID_DEPLOYMENT_TARGET_AS_ERROR"] = "NO"
++        }
++
+         // When building with the CLI for macOS, test bundles should generate entrypoints for compatibility with swiftpm-testing-helper.
+         if buildParameters.triple.isMacOSX {
+             settings["GENERATE_TEST_ENTRYPOINTS_FOR_BUNDLES"] = "YES"
