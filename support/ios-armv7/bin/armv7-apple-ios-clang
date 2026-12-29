@@ -1,4 +1,6 @@
 #!/bin/sh
-: "${IOS_SDK:=/opt/ios-armv7/iPhoneOS.sdk}" "${IOS_TARGET:=armv7-apple-ios10.0}"
+# The architecture is the first part of the name this is run by (armv7, armv7s).
+arch=${0##*/}; arch=${arch%%-*}
+: "${IOS_SDK:=/opt/ios-armv7/iPhoneOS.sdk}" "${IOS_TARGET:=$arch-apple-ios10.0}"
 exec /usr/bin/clang -target "$IOS_TARGET" -isysroot "$IOS_SDK" --ld-path=/opt/cctools/bin/ld \
-  -Wno-unused-command-line-argument -Wl,"${IOS_CLANG_RT:=/opt/ios-armv7/clang-rt/libclang_rt.ios-armv7.a}" "$@"
+  -Wno-unused-command-line-argument -Wl,"${IOS_CLANG_RT:=/opt/ios-armv7/clang-rt/libclang_rt.ios-$arch.a}" "$@"
