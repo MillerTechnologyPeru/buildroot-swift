@@ -54,7 +54,7 @@ attribute before CodeGen ever sees it and the runtime headers fail on every
 ## iOS
 
 `support/ios-armv7` builds a separate Linux toolchain, as a Docker image, that
-cross compiles Swift and C for 32-bit iOS (`armv7-apple-ios10.0`). It uses this
+cross compiles Swift and C for 32-bit iOS 10 (armv7 and armv7s). It uses this
 tree's Swift version and its 32-bit iOS patches, and needs an iOS SDK from
 Xcode. See `support/ios-armv7/README.md`.
 
