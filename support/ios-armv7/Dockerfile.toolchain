@@ -1,0 +1,11 @@
+# The armv7 iOS cross toolchain as one image: the Linux Swift toolchain and ld64
+# (darwin-cross-armv7), plus the sysroot, the Swift resource directory with the
+# armv7 runtime and overlays, and compiler-rt's builtins.
+# build.sh builds it, with its work directory as the context.
+#   docker run --rm -v "$PWD:/src" -w /src swift-ios-armv7 armv7-apple-ios-swiftc main.swift -o main
+FROM swift-darwin-cross
+COPY iPhoneOS.sdk /opt/ios-armv7/iPhoneOS.sdk
+COPY toolchain/lib /opt/ios-armv7/lib
+COPY toolchain/clang-rt/libclang_rt.ios-armv7.a /opt/ios-armv7/clang-rt/
+COPY toolchain/bin/ /opt/ios-armv7/bin/
+ENV PATH=/opt/ios-armv7/bin:$PATH
