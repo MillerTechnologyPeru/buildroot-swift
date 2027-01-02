@@ -1,0 +1,5 @@
+#!/bin/sh
+# The Linux Swift toolchain ships no dsymutil, and the driver runs one after
+# linking with -g. Debug information stays in the object files; no dSYM is made.
+echo "dsymutil: not available on Linux; no dSYM written" >&2
+exit 0

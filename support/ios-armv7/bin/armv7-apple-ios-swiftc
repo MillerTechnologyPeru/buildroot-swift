@@ -1,0 +1,17 @@
+#!/bin/sh
+# swiftc for 32-bit iOS on Linux: the stock compiler, with the flags a compiler
+# that knew the platform would not need.
+#  -disable-clang-target             the SDK's version is past the last 32-bit iOS
+#  -disable-availability-checking    the runtime is bundled, so all of it is there
+#  -runtime-compatibility-version none (and the two below it): no back-deployment
+#                                    libraries, for the same reason
+# The architecture is the first part of the name this is run by (armv7, armv7s).
+arch=${0##*/}; arch=${arch%%-*}
+: "${IOS_SDK:=/opt/ios-armv7/iPhoneOS.sdk}" "${IOS_TARGET:=$arch-apple-ios10.0}"
+: "${IOS_RESOURCE_DIR:=/opt/ios-armv7/lib/swift}"
+exec /usr/bin/swiftc -target "$IOS_TARGET" -sdk "$IOS_SDK" -resource-dir "$IOS_RESOURCE_DIR" -ld-path=/opt/cctools/bin/ld \
+  -disable-clang-target -Xfrontend -disable-availability-checking \
+  -runtime-compatibility-version none \
+  -Xfrontend -disable-autolinking-runtime-compatibility-concurrency \
+  -Xfrontend -disable-autolinking-runtime-compatibility-dynamic-replacements \
+  -Xclang-linker -Wl,"${IOS_CLANG_RT:=/opt/ios-armv7/clang-rt/libclang_rt.ios-$arch.a}" "$@"

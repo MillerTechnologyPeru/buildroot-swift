@@ -1,0 +1,42 @@
+From 26a6451439c3413887f43821014e5167d9f0f413 Mon Sep 17 00:00:00 2001
+From: Alsey Coleman Miller <alseycmiller@gmail.com>
+Date: Tue, 29 Dec 2026 08:51:56 -0500
+Subject: Allow armv7 and armv7s for iOS deployment targets below 11
+
+The 32-bit iOS architectures were an unconditional error. They already
+carry a deployment target range that ends before iOS 11, so make it an
+error to use them outside that range instead, and let them build for the
+releases that can run them.
+
+Upstream: https://github.com/swiftlang/swift-build/pull/2130 (draft)
+Signed-off-by: Alsey Coleman Miller <alseycmiller@gmail.com>
+---
+ Sources/SWBApplePlatform/Specs/iOSDevice.xcspec | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/Sources/SWBApplePlatform/Specs/iOSDevice.xcspec b/Sources/SWBApplePlatform/Specs/iOSDevice.xcspec
+index b2c7c563..95a29951 100644
+--- a/Sources/SWBApplePlatform/Specs/iOSDevice.xcspec
++++ b/Sources/SWBApplePlatform/Specs/iOSDevice.xcspec
+@@ -29,8 +29,8 @@
+         Type = Architecture;
+         Identifier = armv7;
+         Name = "armv7";
+-        DeploymentTargetRange = ( "0", "11" ); // retained for EDM
+-        DeprecatedError = YES;
++        DeploymentTargetRange = ( "0", "11" );
++        ErrorOutsideDeploymentTargetRange = YES;
+         IncludeAsSwiftModuleOnlyArch = NO;
+     },
+ 
+@@ -39,8 +39,8 @@
+         Type = Architecture;
+         Identifier = armv7s;
+         Name = "armv7s";
+-        DeploymentTargetRange = ( "0", "11" ); // retained for EDM
+-        DeprecatedError = YES;
++        DeploymentTargetRange = ( "0", "11" );
++        ErrorOutsideDeploymentTargetRange = YES;
+         IncludeAsSwiftModuleOnlyArch = NO;
+     },
+ 

@@ -1,0 +1,43 @@
+From a14badd1727f875b1d16631fd6f088ad3f1961da Mon Sep 17 00:00:00 2001
+From: Alsey Coleman Miller <alseycmiller@gmail.com>
+Date: Tue, 29 Dec 2026 08:51:56 -0500
+Subject: Don't infer -clang-target from the SDK for 32-bit iOS
+
+With explicit module builds the driver passes a -clang-target that carries
+the SDK's version. 32-bit iOS ends with iOS 10, so Clang rejects that
+triple for any newer SDK. Leave the inferred -clang-target out for 32-bit
+iOS, so Clang uses the triple given by -target. An explicit -clang-target
+is still passed through.
+
+Upstream: https://github.com/swiftlang/swift-driver/pull/2300 (draft)
+Signed-off-by: Alsey Coleman Miller <alseycmiller@gmail.com>
+---
+ Sources/SwiftDriver/Toolchains/DarwinToolchain.swift | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/Sources/SwiftDriver/Toolchains/DarwinToolchain.swift b/Sources/SwiftDriver/Toolchains/DarwinToolchain.swift
+index 0d75805c..6e4609ae 100644
+--- a/Sources/SwiftDriver/Toolchains/DarwinToolchain.swift
++++ b/Sources/SwiftDriver/Toolchains/DarwinToolchain.swift
+@@ -409,6 +409,12 @@ public final class DarwinToolchain: Toolchain {
+     }
+   }
+ 
++  /// 32-bit iOS ends with iOS 10, so Clang rejects a 32-bit iOS triple that carries the version of a newer
++  /// SDK. Such a target keeps the triple given by `-target` for its Clang dependencies.
++  private static func is32BitiOS(_ triple: Triple) -> Bool {
++    return triple.isiOS && !triple.isTvOS && triple.arch?.is32Bit == true
++  }
++
+   public func addPlatformSpecificCommonFrontendOptions(
+     commandLine: inout [Job.ArgTemplate],
+     inputs: inout [TypedVirtualPath],
+@@ -431,7 +437,7 @@ public final class DarwinToolchain: Toolchain {
+       var clangTargetTriple: String? = nil
+       if let explicitClangTripleArg = driver.parsedOptions.getLastArgument(.clangTarget)?.asSingle {
+         clangTargetTriple = explicitClangTripleArg
+-      } else if let sdkInfo = sdkInfo {
++      } else if let sdkInfo = sdkInfo, !Self.is32BitiOS(frontendTargetInfo.target.triple) {
+         let currentTriple = frontendTargetInfo.target.triple
+         let sdkVersionedOSString = currentTriple.osNameUnversioned + sdkInfo.sdkVersion(for: currentTriple).sdkVersionString
+         clangTargetTriple = currentTriple.triple.replacingOccurrences(of: currentTriple.osName, with: sdkVersionedOSString)

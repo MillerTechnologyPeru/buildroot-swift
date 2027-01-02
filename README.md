@@ -51,6 +51,13 @@ attribute before CodeGen ever sees it and the runtime headers fail on every
 `SWIFT_CONTEXT` parameter, and `LowerFormalArguments` has no case for
 `CallingConv::Swift`. Both are patched here.
 
+## iOS
+
+`support/ios-armv7` builds a separate Linux toolchain, as a Docker image, that
+cross compiles Swift and C for 32-bit iOS 10 (armv7 and armv7s). It uses this
+tree's Swift version and its 32-bit iOS patches, and needs an iOS SDK from
+Xcode. See `support/ios-armv7/README.md`.
+
 ## Swift sources
 
 The Swift toolchain is built by swift's own `build-script`, which expects the
